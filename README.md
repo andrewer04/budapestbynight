@@ -30,6 +30,7 @@ To exercise the UI without Docker or credentials, set `VITE_DEMO_MODE=true` in `
 | `VITE_SUPABASE_ANON_KEY` | Public anon key; RLS remains the authorization boundary |
 | `VITE_SITE_URL` | Magic-link callback origin |
 | `VITE_DEMO_MODE` | Local-only in-memory adapter; must be `false` in production |
+| `VITE_DEFAULT_LOCALE` | UI locale for the deployment; defaults to `hu` and is not user-selectable |
 
 The browser must never receive the service-role key. The invite Edge Function reads `SUPABASE_SERVICE_ROLE_KEY` only from Supabase function secrets.
 

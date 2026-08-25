@@ -5,6 +5,7 @@ import { App } from "./App";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { AuthProvider } from "./context/AuthContext";
 import { ChronicleProvider } from "./context/ChronicleContext";
+import { Localization } from "./lib/i18n";
 import "./styles.css";
 
 createRoot(document.getElementById("root")!).render(
@@ -15,6 +16,7 @@ createRoot(document.getElementById("root")!).render(
           <BrowserRouter>
             <App />
           </BrowserRouter>
+          <Localization />
         </ChronicleProvider>
       </AuthProvider>
     </ErrorBoundary>
