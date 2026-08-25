@@ -3,6 +3,17 @@ import type { ChronicleState } from "./types";
 export const CURRENT_PLAYER = { id: "reka", name: "Réka Varga", character: "Ilona Székely" };
 
 export const seedData: ChronicleState = {
+  chronicle: {
+    id: "00000000-0000-4000-8000-000000000001",
+    name: "Budapest by Night",
+    slug: "budapest-by-night",
+    storySummary: "The coterie has uncovered a network of erased debts connecting the Prince's court to a drowned chantry beneath the Danube.",
+    nextSessionTitle: "The Price of Silence",
+    nextSessionAt: "2026-08-29T19:00:00+02:00",
+    nextSessionLocation: "Széchenyi Baths — service entrance",
+    nextSessionSummary: "A nightly meeting turns sour when a witness disappears. The coterie must decide how much silence is worth.",
+    updatedAt: "2026-08-16T20:00:00+02:00",
+  },
   quests: [
     {
       id: "gellert-cipher",
@@ -170,6 +181,45 @@ export const seedData: ChronicleState = {
       questIds: ["district-vii-debt"],
     },
   ],
+  characters: [
+    {
+      id: "ilona-szekely",
+      characterName: "Ilona Székely",
+      playerName: "Réka Varga",
+      archetype: "Ventrue · Reluctant courtier",
+      description: "Polite enough to be underestimated; patient enough to make that expensive.",
+      background: "Ilona navigates the court with impeccable manners and a precise memory for every favor exchanged.",
+      npcIds: ["agnes-farkas"],
+      locationIds: ["szechenyi-baths"],
+      questIds: ["gellert-cipher"],
+      sessionIds: ["session-18"],
+      visibility: "shared",
+    },
+    {
+      id: "marton-fekete",
+      characterName: "Márton Fekete",
+      playerName: "Áron Tóth",
+      archetype: "Tremere · Disgraced researcher",
+      description: "Catalogues every impossibility, particularly the ones the chantry denies.",
+      npcIds: [],
+      locationIds: ["danube-drains"],
+      questIds: ["district-vii-debt"],
+      sessionIds: ["session-17", "session-18"],
+      visibility: "shared",
+    },
+    {
+      id: "eszter-nagy",
+      characterName: "Eszter Nagy",
+      playerName: "Júlia Kiss",
+      archetype: "Brujah · Night courier",
+      description: "Knows the fastest route across Budapest and who controls every shortcut.",
+      npcIds: ["miklos-varju"],
+      locationIds: ["danube-drains"],
+      questIds: ["missing-nosferatu"],
+      sessionIds: ["session-18"],
+      visibility: "shared",
+    },
+  ],
   boons: [
     { id: "boon-1", debtor: "Réka Varga", creditor: "Ágnes Farkas", severity: "Minor", reason: "Ágnes arranged the Chain Bridge witness's relocation.", status: "Owed", date: "18 July 2026", relatedSession: "session-16" },
     { id: "boon-2", debtor: "Réka Varga", creditor: "Prince Báthory", severity: "Trivial", reason: "Permission to hunt in District V for one night.", status: "Owed", date: "1 August 2026", relatedSession: "session-17" },
@@ -218,4 +268,11 @@ export const seedData: ChronicleState = {
     { id: "wish-3", name: "True name of the wight", category: "Lore", priority: "high", requestedBy: "Ilona", status: "Wanted", lead: "Lore" },
     { id: "wish-4", name: "The Scarlet Ledger", category: "Artifact", priority: "normal", requestedBy: "Márton", status: "Wanted", lead: "Artifact" },
   ],
+  rules: [
+    { id: "rule-hunger-start", title: "Hunger at session start", category: "Hunger", text: "Begin each session at Hunger 1 unless the previous session ended during the same night.", updated: "12 August 2026", version: "1.2", visibility: "shared" },
+    { id: "rule-flashback", title: "Flashback preparation", category: "Chronicle", text: "Once per session, spend 1 Willpower to establish a reasonable preparation made before the current scene.", updated: "2 July 2026", version: "1.0", visibility: "shared" },
+    { id: "rule-boon-disputes", title: "Boon disputes", category: "Social", text: "A disputed boon remains active until witnessed arbitration or a court ruling resolves it.", updated: "18 June 2026", version: "1.1", visibility: "shared" },
+  ],
+  attachments: [],
+  activityEvents: [],
 };

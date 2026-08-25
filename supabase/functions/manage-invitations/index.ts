@@ -1,0 +1,351 @@
+import { createClient, type User } from "@supabase/supabase-js";
+import {
+  isLocalSupabaseBackend,
+  isLoopbackHostname,
+  validatedInviteRedirect,
+} from "../_shared/deployment.ts";
+
+type AppRole = "player" | "storyteller" | "administrator";
+type Action = "invite" | "resend" | "revoke" | "set_role";
+
+interface RequestBody {
+  action?: Action;
+  chronicleId?: string;
+  email?: string;
+  role?: AppRole;
+  userId?: string;
+}
+
+interface JsonError {
+  error: string;
+  code: string;
+}
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
+const PUBLIC_KEY =
+  Deno.env.get("SUPABASE_ANON_KEY") ??
+  Deno.env.get("SUPABASE_PUBLISHABLE_KEY") ??
+  "";
+const SERVICE_KEY =
+  Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ??
+  Deno.env.get("SUPABASE_SECRET_KEY") ??
+  "";
+
+const isLocalBackend = isLocalSupabaseBackend(SUPABASE_URL);
+const configuredRedirect =
+  Deno.env.get("INVITE_REDIRECT_URL") ?? Deno.env.get("SITE_URL") ?? "";
+const INVITE_REDIRECT_URL = configuredRedirect ||
+  (isLocalBackend ? "http://localhost:5173/auth/callback" : "");
+const redirectUrl = validatedInviteRedirect(INVITE_REDIRECT_URL, isLocalBackend);
+const isRedirectConfigured = redirectUrl !== null;
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const APP_ROLES = new Set<AppRole>([
+  "player",
+  "storyteller",
+  "administrator",
+]);
+
+const configuredOrigins = (Deno.env.get("ALLOWED_ORIGINS") ?? "")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+const siteOrigin = (() => {
+  return isRedirectConfigured ? redirectUrl?.origin ?? "" : "";
+})();
+const isLoopbackOrigin = (origin: string): boolean => {
+  try {
+    return isLoopbackHostname(new URL(origin).hostname);
+  } catch {
+    return false;
+  }
+};
+const allowedOrigins = new Set([
+  ...(siteOrigin && (isLocalBackend || !isLoopbackOrigin(siteOrigin)) ? [siteOrigin] : []),
+  ...(isLocalBackend ? ["http://localhost:5173", "http://127.0.0.1:5173"] : []),
+  ...configuredOrigins,
+]);
+
+function isOriginAllowed(request: Request): boolean {
+  const origin = request.headers.get("origin");
+  return origin === null || allowedOrigins.has(origin);
+}
+
+function corsHeaders(request: Request): Record<string, string> {
+  const origin = request.headers.get("origin") ?? "";
+  return {
+    ...(allowedOrigins.has(origin) ? { "Access-Control-Allow-Origin": origin } : {}),
+    "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Max-Age": "86400",
+    Vary: "Origin",
+  };
+}
+
+function json(
+  request: Request,
+  body: Record<string, unknown> | JsonError,
+  status = 200,
+): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      ...corsHeaders(request),
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}
+
+function fail(
+  request: Request,
+  status: number,
+  code: string,
+  error: string,
+): Response {
+  return json(request, { error, code }, status);
+}
+
+function isUuid(value: unknown): value is string {
+  return typeof value === "string" && UUID_PATTERN.test(value);
+}
+
+function normalizeEmail(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const email = value.trim().toLowerCase();
+  return email.length <= 320 && EMAIL_PATTERN.test(email) ? email : null;
+}
+
+function isAppRole(value: unknown): value is AppRole {
+  return typeof value === "string" && APP_ROLES.has(value as AppRole);
+}
+
+function bearerToken(request: Request): string | null {
+  const header = request.headers.get("authorization") ?? "";
+  const match = /^Bearer\s+(.+)$/i.exec(header);
+  return match?.[1] ?? null;
+}
+
+function publicDisplayName(user: User): string {
+  const metadataName = user.user_metadata?.display_name;
+  if (typeof metadataName === "string" && metadataName.trim()) {
+    return metadataName.trim().slice(0, 100);
+  }
+  return (user.email?.split("@")[0] || "New player").slice(0, 100);
+}
+
+if (!SUPABASE_URL || !PUBLIC_KEY || !SERVICE_KEY || !isRedirectConfigured) {
+  console.error("manage-invitations is missing required Supabase environment variables");
+}
+
+Deno.serve(async (request: Request): Promise<Response> => {
+  if (!isOriginAllowed(request)) {
+    return fail(request, 403, "origin_not_allowed", "This browser origin is not allowed.");
+  }
+
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders(request) });
+  }
+
+  if (request.method !== "POST") {
+    return fail(request, 405, "method_not_allowed", "Use POST for this endpoint.");
+  }
+
+  if (!SUPABASE_URL || !PUBLIC_KEY || !SERVICE_KEY || !isRedirectConfigured) {
+    return fail(request, 500, "server_misconfigured", "Invitation service is not configured.");
+  }
+
+  const declaredLength = Number(request.headers.get("content-length") ?? "0");
+  if (Number.isFinite(declaredLength) && declaredLength > 16_384) {
+    return fail(request, 413, "payload_too_large", "Request body is too large.");
+  }
+
+  const token = bearerToken(request);
+  if (!token) {
+    return fail(request, 401, "unauthorized", "A signed-in user is required.");
+  }
+
+  const callerClient = createClient(SUPABASE_URL, PUBLIC_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { headers: { Authorization: `Bearer ${token}` } },
+  });
+  const adminClient = createClient(SUPABASE_URL, SERVICE_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  const { data: userData, error: userError } = await callerClient.auth.getUser(token);
+  if (userError || !userData.user) {
+    return fail(request, 401, "invalid_session", "The session is invalid or expired.");
+  }
+  const caller = userData.user;
+
+  let body: RequestBody;
+  try {
+    body = await request.json() as RequestBody;
+  } catch {
+    return fail(request, 400, "invalid_json", "Request body must be valid JSON.");
+  }
+
+  if (!body.action || !["invite", "resend", "revoke", "set_role"].includes(body.action)) {
+    return fail(request, 400, "invalid_action", "Unknown invitation action.");
+  }
+  if (!isUuid(body.chronicleId)) {
+    return fail(request, 400, "invalid_chronicle", "chronicleId must be a UUID.");
+  }
+
+  const { data: callerMembership, error: membershipError } = await adminClient
+    .from("memberships")
+    .select("id")
+    .eq("chronicle_id", body.chronicleId)
+    .eq("user_id", caller.id)
+    .eq("role", "administrator")
+    .eq("status", "active")
+    .maybeSingle();
+
+  if (membershipError) {
+    console.error("Administrator authorization lookup failed", membershipError);
+    return fail(request, 500, "authorization_failed", "Could not verify administrator access.");
+  }
+  if (!callerMembership) {
+    return fail(request, 403, "forbidden", "Chronicle administrator access is required.");
+  }
+
+  if (body.action === "invite" || body.action === "resend") {
+    const email = normalizeEmail(body.email);
+    let role = body.role ?? "player";
+    if (!email) {
+      return fail(request, 400, "invalid_email", "A valid email address is required.");
+    }
+    if (!isAppRole(role)) {
+      return fail(request, 400, "invalid_role", "Unknown membership role.");
+    }
+
+    if (body.action === "resend") {
+      const { data: pending, error: pendingError } = await adminClient
+        .from("chronicle_invitations")
+        .select("id, email, role")
+        .eq("chronicle_id", body.chronicleId)
+        .eq("status", "pending")
+        .eq("email", email)
+        .maybeSingle();
+      if (pendingError) {
+        console.error("Pending invitation lookup failed", pendingError);
+        return fail(request, 500, "invitation_lookup_failed", "Could not load the invitation.");
+      }
+      if (!pending) {
+        return fail(request, 404, "invitation_not_found", "No pending invitation matches that email.");
+      }
+      if (body.role === undefined && isAppRole(pending.role)) {
+        role = pending.role;
+      }
+    }
+
+    // Supabase Auth sends the email. The redirect is server-configured; callers
+    // cannot inject an arbitrary redirect target into an invitation.
+    const { data: inviteData, error: inviteError } =
+      await adminClient.auth.admin.inviteUserByEmail(email, {
+        redirectTo: INVITE_REDIRECT_URL,
+        data: {
+          chronicle_id: body.chronicleId,
+          chronicle_role: role,
+          invited_by: caller.id,
+        },
+      });
+
+    if (inviteError || !inviteData.user) {
+      console.error("Supabase Auth invitation failed", inviteError);
+      return fail(
+        request,
+        inviteError?.status === 429 ? 429 : 400,
+        "invite_failed",
+        body.action === "resend"
+          ? "The invitation could not be resent."
+          : "The invitation could not be sent.",
+      );
+    }
+
+    const invitedUser = inviteData.user;
+    const { error: profileError } = await adminClient.from("profiles").upsert({
+      id: invitedUser.id,
+      display_name: publicDisplayName(invitedUser),
+      character_name: null,
+      onboarding_completed: false,
+    }, { onConflict: "id", ignoreDuplicates: true });
+    if (profileError) {
+      console.error("Invited profile upsert failed", profileError);
+      return fail(request, 500, "profile_failed", "Invitation was sent, but the profile could not be prepared.");
+    }
+
+    // The database locks both the chronicle and auth user, then reconciles the
+    // membership + invitation together using the current last_sign_in_at. A
+    // magic-link completion cannot race between the two application rows.
+    const { data: savedInvitation, error: invitationWriteError } = await adminClient
+      .rpc("prepare_chronicle_invitation", {
+        p_chronicle_id: body.chronicleId,
+        p_actor_id: caller.id,
+        p_invited_user_id: invitedUser.id,
+        p_email: email,
+        p_role: role,
+      })
+      .single();
+    if (invitationWriteError || !savedInvitation) {
+      console.error("Invitation audit write failed", invitationWriteError);
+      return fail(request, 500, "invitation_audit_failed", "The invitation could not be prepared.");
+    }
+
+    return json(request, {
+      id: savedInvitation.id,
+      chronicleId: savedInvitation.chronicle_id,
+      email: savedInvitation.email,
+      role: savedInvitation.role,
+      status: savedInvitation.status,
+      lastSentAt: savedInvitation.last_sent_at,
+      createdAt: savedInvitation.created_at,
+    });
+  }
+
+  if (!isUuid(body.userId)) {
+    return fail(request, 400, "invalid_user", "userId must be a UUID.");
+  }
+
+  if (body.action === "set_role" && !isAppRole(body.role)) {
+    return fail(request, 400, "invalid_role", "A valid role is required.");
+  }
+
+  // The database locks the chronicle, rechecks the actor, counts only accepted
+  // active administrators, and mutates membership + invitation in one transaction.
+  const { error: mutationError } = await adminClient.rpc("manage_chronicle_membership", {
+    p_chronicle_id: body.chronicleId,
+    p_actor_id: caller.id,
+    p_target_user_id: body.userId,
+    p_action: body.action,
+    p_role: body.action === "set_role" ? body.role : null,
+  });
+  if (mutationError) {
+    console.error("Atomic membership mutation failed", mutationError);
+    const message = mutationError.message.toLowerCase();
+    if (mutationError.code === "P0002") {
+      return fail(request, 404, "membership_not_found", "Membership was not found.");
+    }
+    if (mutationError.code === "42501") {
+      return fail(request, 403, "forbidden", "Chronicle administrator access is required.");
+    }
+    if (mutationError.code === "23514" && message.includes("final active administrator")) {
+      return fail(request, 409, "last_administrator", "The final active administrator cannot be removed.");
+    }
+    if (mutationError.code === "23514" && message.includes("own membership")) {
+      return fail(request, 409, "self_revoke", "Administrators cannot revoke their own membership.");
+    }
+    return fail(request, 500, "membership_update_failed", "Membership could not be updated.");
+  }
+
+  return json(request, {
+    ok: true,
+    action: body.action,
+    userId: body.userId,
+    ...(body.action === "set_role" ? { role: body.role } : {}),
+  });
+});
