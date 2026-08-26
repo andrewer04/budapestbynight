@@ -577,11 +577,10 @@ grant select, insert, delete on
 to authenticated;
 
 -- Direct service-table grants mirror the Edge code exactly: read the caller's
--- membership/pending invitation and INSERT ... ON CONFLICT DO NOTHING for a
--- profile. All membership/invitation mutations stay behind locked SECURITY
--- DEFINER RPCs, so a future Edge bug cannot bypass the last-admin invariants.
+-- membership and pending invitation. All membership/invitation mutations stay
+-- behind locked SECURITY DEFINER RPCs, so a future Edge bug cannot bypass the
+-- last-admin invariants.
 grant select on public.memberships, public.chronicle_invitations to service_role;
-grant insert on public.profiles to service_role;
 
 grant execute on function public.is_chronicle_member(uuid) to authenticated;
 grant execute on function public.has_chronicle_role(uuid, public.app_role[]) to authenticated;
@@ -600,6 +599,7 @@ grant execute on function public.search_shared_content(uuid, text, integer, inte
 grant execute on function public.search_private_content(uuid, text, integer, integer) to authenticated;
 grant execute on function public.text_array_to_search_text(text[]) to authenticated;
 grant execute on function public.manage_chronicle_membership(uuid, uuid, uuid, text, public.app_role) to service_role;
+grant execute on function public.reserve_chronicle_invitation(uuid, uuid, text, public.app_role) to service_role;
 grant execute on function public.prepare_chronicle_invitation(uuid, uuid, uuid, text, public.app_role) to service_role;
 grant execute on function public.bind_validated_storage_object(uuid, uuid) to service_role;
 grant execute on function public.reject_attachment_upload(uuid, uuid) to service_role;
