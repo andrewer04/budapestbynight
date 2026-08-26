@@ -42,7 +42,16 @@ insert into public.sessions (
   'd0000000-0000-4000-8000-000000000002'
 );
 
-select plan(70);
+select plan(85);
+
+select ok(
+  not pg_catalog.has_function_privilege('authenticated', 'public.reserve_chronicle_invitation(uuid,uuid,text,public.app_role)', 'execute'),
+  'browser cannot reserve invitations'
+);
+select ok(
+  pg_catalog.has_function_privilege('service_role', 'public.reserve_chronicle_invitation(uuid,uuid,text,public.app_role)', 'execute'),
+  'service role can reserve invitations before email delivery'
+);
 
 select ok(
   not pg_catalog.has_function_privilege('authenticated', 'public.prepare_chronicle_invitation(uuid,uuid,uuid,text,public.app_role)', 'execute'),
@@ -70,9 +79,9 @@ select ok(
   'service role reads invitations but cannot write around reconciliation RPCs'
 );
 select ok(
-  pg_catalog.has_table_privilege('service_role', 'public.profiles', 'insert')
+  not pg_catalog.has_table_privilege('service_role', 'public.profiles', 'insert')
   and not pg_catalog.has_table_privilege('service_role', 'public.profiles', 'update'),
-  'service role has only the direct profile insert used by invitation preparation'
+  'service role cannot mutate profiles directly during invitation preparation'
 );
 
 set local role service_role;
@@ -169,6 +178,114 @@ select lives_ok(
 );
 select is((select status::text from public.memberships where user_id = 'd0000000-0000-4000-8000-000000000002'), 'active', 'post-preparation sign-in activates membership');
 select is((select status::text from public.chronicle_invitations where invited_user_id = 'd0000000-0000-4000-8000-000000000002'), 'accepted', 'post-preparation sign-in accepts invitation audit');
+
+set local role service_role;
+select lives_ok(
+  $$ select * from public.reserve_chronicle_invitation(
+    'd1000000-0000-4000-8000-000000000001',
+    'd0000000-0000-4000-8000-000000000001',
+    'delivery-recovery@example.invalid',
+    'player'
+  ) $$,
+  'invitation is reserved before the Auth identity or email exists'
+);
+reset role;
+select is(
+  (select status::text from public.chronicle_invitations where email = 'delivery-recovery@example.invalid'),
+  'pending',
+  'reserved invitation is durable and pending'
+);
+select ok(
+  (select invited_user_id is null from public.chronicle_invitations where email = 'delivery-recovery@example.invalid'),
+  'reserved invitation is initially unbound'
+);
+select lives_ok(
+  $$ insert into auth.users (
+    id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
+    raw_app_meta_data, raw_user_meta_data, created_at, updated_at
+  ) values (
+    'd0000000-0000-4000-8000-000000000006',
+    '00000000-0000-0000-0000-000000000000',
+    'authenticated',
+    'authenticated',
+    'delivery-recovery@example.invalid',
+    '',
+    now(),
+    '{"provider":"email","providers":["email"]}',
+    '{}',
+    now(),
+    now()
+  ) $$,
+  'Auth-user creation binds the pre-send reservation'
+);
+select is(
+  (select status::text from public.memberships where user_id = 'd0000000-0000-4000-8000-000000000006'),
+  'invited',
+  'new Auth identity receives an invited membership before sign-in'
+);
+select is(
+  (select invited_user_id::text from public.chronicle_invitations where email = 'delivery-recovery@example.invalid'),
+  'd0000000-0000-4000-8000-000000000006',
+  'new Auth identity is bound to the reservation'
+);
+select lives_ok(
+  $$ update auth.users
+     set last_sign_in_at = now()
+     where id = 'd0000000-0000-4000-8000-000000000006' $$,
+  'first sign-in activates a pre-send reservation'
+);
+select is(
+  (select status::text from public.memberships where user_id = 'd0000000-0000-4000-8000-000000000006'),
+  'active',
+  'reserved membership is active after sign-in'
+);
+select is(
+  (select status::text from public.chronicle_invitations where email = 'delivery-recovery@example.invalid'),
+  'accepted',
+  'reserved invitation is accepted after sign-in'
+);
+
+select lives_ok(
+  $$ insert into auth.users (
+    id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
+    last_sign_in_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at
+  ) values (
+    'd0000000-0000-4000-8000-000000000007',
+    '00000000-0000-0000-0000-000000000000',
+    'authenticated',
+    'authenticated',
+    'existing-recipient@example.invalid',
+    '',
+    now(),
+    now(),
+    '{"provider":"email","providers":["email"]}',
+    '{}',
+    now(),
+    now()
+  ) $$,
+  'an already signed-in Auth identity can exist without chronicle access'
+);
+set local role service_role;
+select lives_ok(
+  $$ select * from public.reserve_chronicle_invitation(
+    'd1000000-0000-4000-8000-000000000001',
+    'd0000000-0000-4000-8000-000000000001',
+    'existing-recipient@example.invalid',
+    'player'
+  ) $$,
+  'reserving an existing signed-in identity restores access immediately'
+);
+reset role;
+select is(
+  (select status::text from public.memberships where user_id = 'd0000000-0000-4000-8000-000000000007'),
+  'active',
+  'existing signed-in recipient receives an active membership'
+);
+select is(
+  (select status::text from public.chronicle_invitations where email = 'existing-recipient@example.invalid'),
+  'accepted',
+  'existing signed-in recipient invitation is accepted'
+);
 
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"d0000000-0000-4000-8000-000000000002","role":"authenticated"}', true);

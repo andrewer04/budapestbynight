@@ -55,6 +55,14 @@ max_frequency = "1m"
 otp_length = 6
 otp_expiry = 3600
 
+[auth.email.template.invite]
+subject = "You are invited to Budapest by Night"
+content_path = "./supabase/templates/invite.html"
+
+[auth.email.template.magic_link]
+subject = "Your Budapest by Night sign-in link"
+content_path = "./supabase/templates/magic_link.html"
+
 [edge_runtime]
 enabled = true
 policy = "per_worker"

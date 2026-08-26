@@ -1,7 +1,7 @@
-import type { AuthChangeEvent, Session, Subscription, User } from "@supabase/supabase-js";
+import type { AuthChangeEvent, EmailOtpType, Session, Subscription, SupabaseClient, User } from "@supabase/supabase-js";
 import type { Profile } from "../lib/models";
-import type { Tables } from "../lib/database.types";
-import { permissionDenied, toDataError } from "../lib/errors";
+import type { Database, Tables } from "../lib/database.types";
+import { DataError, permissionDenied, toDataError } from "../lib/errors";
 import { readSiteOrigin } from "../lib/env";
 import { isDemoMode, requireSupabase } from "../lib/supabase";
 import { optionalText, requireText } from "../lib/validation";
@@ -30,12 +30,15 @@ export interface OnboardingInput {
 }
 
 type AuthListener = (event: AuthChangeEvent | "DEMO_AUTH", snapshot: AuthSnapshot) => void;
+const CALLBACK_TYPES = new Set<EmailOtpType>(["email", "invite"]);
+let callbackVerification: { tokenHash: string; promise: Promise<void> } | null = null;
 
 export const authService = {
   async getSnapshot(): Promise<AuthSnapshot> {
     if (isDemoMode) return demoSnapshot();
 
     const client = requireSupabase();
+    await completeEmailCallback(client);
     const { data, error } = await client.auth.getSession();
     if (error) throw toDataError(error, "Could not restore the sign-in session.");
     const user = data.session?.user ?? null;
@@ -94,6 +97,7 @@ export const authService = {
   },
 
   async signOut(): Promise<void> {
+    discardEmailCallback();
     if (isDemoMode) {
       updateDemoState("auth", (current) => ({ ...current, signedIn: false }));
       return;
@@ -146,6 +150,58 @@ export const authService = {
     return mapProfile(unwrap(result, "Could not save the profile."));
   },
 };
+
+async function completeEmailCallback(client: SupabaseClient<Database>): Promise<void> {
+  const url = new URL(window.location.href);
+  const tokenHash = url.searchParams.get("token_hash");
+  const callbackType = url.searchParams.get("type");
+  if (!tokenHash) return;
+
+  if (!callbackType || !CALLBACK_TYPES.has(callbackType as EmailOtpType)) {
+    removeCallbackParameters(url);
+    throw invalidCallbackError("The sign-in link has an unsupported verification type.");
+  }
+
+  if (callbackVerification?.tokenHash !== tokenHash) {
+    const promise = client.auth.verifyOtp({
+      token_hash: tokenHash,
+      type: callbackType as EmailOtpType,
+    }).then(({ error }) => {
+      if (error) throw invalidCallbackError(error.message, error);
+    });
+    callbackVerification = { tokenHash, promise };
+  }
+
+  try {
+    await callbackVerification.promise;
+    removeCallbackParameters(url);
+  } finally {
+    if (callbackVerification?.tokenHash === tokenHash) callbackVerification = null;
+  }
+}
+
+function discardEmailCallback(): void {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has("token_hash")) return;
+  removeCallbackParameters(url);
+}
+
+function removeCallbackParameters(url: URL): void {
+  url.searchParams.delete("token_hash");
+  url.searchParams.delete("type");
+  window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+}
+
+function invalidCallbackError(message: string, cause?: unknown): DataError {
+  return new DataError({
+    code: "authentication_required",
+    message,
+    userMessage: "This sign-in link is invalid or expired. Request a new link and use only the newest email.",
+    status: 401,
+    retryable: false,
+    cause,
+  });
+}
 
 async function getProfile(userId: string): Promise<Profile> {
   const result = await requireSupabase().from("profiles").select("*").eq("id", userId).maybeSingle();

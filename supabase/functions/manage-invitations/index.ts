@@ -1,4 +1,4 @@
-import { createClient, type User } from "@supabase/supabase-js";
+import { createClient } from "@supabase/supabase-js";
 import {
   isLocalSupabaseBackend,
   isLoopbackHostname,
@@ -129,14 +129,6 @@ function bearerToken(request: Request): string | null {
   return match?.[1] ?? null;
 }
 
-function publicDisplayName(user: User): string {
-  const metadataName = user.user_metadata?.display_name;
-  if (typeof metadataName === "string" && metadataName.trim()) {
-    return metadataName.trim().slice(0, 100);
-  }
-  return (user.email?.split("@")[0] || "New player").slice(0, 100);
-}
-
 if (!SUPABASE_URL || !PUBLIC_KEY || !SERVICE_KEY || !isRedirectConfigured) {
   console.error("manage-invitations is missing required Supabase environment variables");
 }
@@ -243,10 +235,53 @@ Deno.serve(async (request: Request): Promise<Response> => {
       }
     }
 
-    // Supabase Auth sends the email. The redirect is server-configured; callers
-    // cannot inject an arbitrary redirect target into an invitation.
-    const { data: inviteData, error: inviteError } =
-      await adminClient.auth.admin.inviteUserByEmail(email, {
+    // Commit the administrator-approved invitation before asking Auth to send
+    // anything. Auth-user triggers bind this reservation by normalized email,
+    // so a later transient RPC failure cannot produce a usable sign-in link
+    // without chronicle access.
+    const { data: reservedInvitation, error: reservationError } = await adminClient
+      .rpc("reserve_chronicle_invitation", {
+        p_chronicle_id: body.chronicleId,
+        p_actor_id: caller.id,
+        p_email: email,
+        p_role: role,
+      })
+      .single();
+    if (reservationError || !reservedInvitation) {
+      console.error("Invitation reservation failed", reservationError);
+      return fail(request, 500, "invitation_reservation_failed", "The invitation could not be prepared.");
+    }
+    if (isAppRole(reservedInvitation.role)) role = reservedInvitation.role;
+
+    const { data: reservedRecipient, error: recipientError } = await adminClient
+      .from("chronicle_invitations")
+      .select("invited_user_id")
+      .eq("id", reservedInvitation.id)
+      .single();
+    if (recipientError || !reservedRecipient) {
+      console.error("Reserved invitation recipient lookup failed", recipientError);
+      return fail(request, 500, "invitation_recipient_failed", "The invitation could not be prepared.");
+    }
+
+    // New identities receive an Auth invitation. Existing identities receive a
+    // normal magic link; trying to invite an already registered Auth user is
+    // rejected by Auth even though the chronicle grant itself is valid.
+    let invitedUserId = reservedRecipient.invited_user_id as string | null;
+    let inviteError: { message?: string; status?: number } | null = null;
+    if (invitedUserId) {
+      const publicAuthClient = createClient(SUPABASE_URL, PUBLIC_KEY, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const result = await publicAuthClient.auth.signInWithOtp({
+        email,
+        options: {
+          emailRedirectTo: INVITE_REDIRECT_URL,
+          shouldCreateUser: false,
+        },
+      });
+      inviteError = result.error;
+    } else {
+      const result = await adminClient.auth.admin.inviteUserByEmail(email, {
         redirectTo: INVITE_REDIRECT_URL,
         data: {
           chronicle_id: body.chronicleId,
@@ -254,8 +289,11 @@ Deno.serve(async (request: Request): Promise<Response> => {
           invited_by: caller.id,
         },
       });
+      inviteError = result.error;
+      invitedUserId = result.data.user?.id ?? null;
+    }
 
-    if (inviteError || !inviteData.user) {
+    if (inviteError || !invitedUserId) {
       console.error("Supabase Auth invitation failed", inviteError);
       return fail(
         request,
@@ -267,33 +305,44 @@ Deno.serve(async (request: Request): Promise<Response> => {
       );
     }
 
-    const invitedUser = inviteData.user;
-    const { error: profileError } = await adminClient.from("profiles").upsert({
-      id: invitedUser.id,
-      display_name: publicDisplayName(invitedUser),
-      character_name: null,
-      onboarding_completed: false,
-    }, { onConflict: "id", ignoreDuplicates: true });
-    if (profileError) {
-      console.error("Invited profile upsert failed", profileError);
-      return fail(request, 500, "profile_failed", "Invitation was sent, but the profile could not be prepared.");
+    if (reservedInvitation.status === "accepted") {
+      return json(request, {
+        id: reservedInvitation.id,
+        chronicleId: reservedInvitation.chronicle_id,
+        email: reservedInvitation.email,
+        role: reservedInvitation.role,
+        status: reservedInvitation.status,
+        lastSentAt: reservedInvitation.last_sent_at,
+        createdAt: reservedInvitation.created_at,
+      });
     }
 
-    // The database locks both the chronicle and auth user, then reconciles the
-    // membership + invitation together using the current last_sign_in_at. A
-    // magic-link completion cannot race between the two application rows.
+    // Usually the Auth-user creation trigger has already bound the durable
+    // reservation. This reconciliation also covers existing Auth users and
+    // keeps resends idempotent.
     const { data: savedInvitation, error: invitationWriteError } = await adminClient
       .rpc("prepare_chronicle_invitation", {
         p_chronicle_id: body.chronicleId,
         p_actor_id: caller.id,
-        p_invited_user_id: invitedUser.id,
+        p_invited_user_id: invitedUserId,
         p_email: email,
         p_role: role,
       })
       .single();
     if (invitationWriteError || !savedInvitation) {
+      // The email is still safe to use: the reservation already exists and the
+      // first-sign-in trigger can bind it by email. Return the durable record
+      // instead of reporting a misleading failure after delivery.
       console.error("Invitation audit write failed", invitationWriteError);
-      return fail(request, 500, "invitation_audit_failed", "The invitation could not be prepared.");
+      return json(request, {
+        id: reservedInvitation.id,
+        chronicleId: reservedInvitation.chronicle_id,
+        email: reservedInvitation.email,
+        role: reservedInvitation.role,
+        status: reservedInvitation.status,
+        lastSentAt: reservedInvitation.last_sent_at,
+        createdAt: reservedInvitation.created_at,
+      });
     }
 
     return json(request, {

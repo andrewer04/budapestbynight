@@ -32,6 +32,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const currentUserIdRef = useRef<string | null>(null);
   const blockedSubscriptionRef = useRef<symbol | null>(null);
   const onboardingUserIdRef = useRef<string | null>(null);
+  const snapshotRequestsRef = useRef(0);
 
   const applySnapshot = useCallback((snapshot: Awaited<ReturnType<typeof authService.getSnapshot>>) => {
     const nextUserId = snapshot.user?.id ?? null;
@@ -56,6 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const retry = useCallback(async () => {
     if (blockedSubscriptionRef.current || onboardingUserIdRef.current) return;
     const generation = ++generationRef.current;
+    snapshotRequestsRef.current += 1;
     setStatus("loading");
     setError(null);
     try {
@@ -71,13 +73,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setError(toDataError(cause, "Could not restore the sign-in session."));
         setStatus("error");
       }
+    } finally {
+      snapshotRequestsRef.current -= 1;
     }
   }, [applySnapshot]);
 
   useEffect(() => {
     void retry();
-    const unsubscribe = authService.subscribe((_event, snapshot) => {
+    const unsubscribe = authService.subscribe((event, snapshot) => {
       if (blockedSubscriptionRef.current) return;
+      // getSession is the authoritative initial read. Supabase can emit an
+      // unauthenticated INITIAL_SESSION while a token-hash verification is
+      // still in flight; accepting it would invalidate the callback result and
+      // render the login form again.
+      if (event === "INITIAL_SESSION" && snapshotRequestsRef.current > 0) return;
       generationRef.current += 1;
       if (
         onboardingUserIdRef.current &&

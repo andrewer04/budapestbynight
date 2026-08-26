@@ -68,7 +68,40 @@ function authSubscriptionClient(profileLoads: Map<string, Deferred<{ data: Table
 
 describe("authService production hardening", () => {
   beforeEach(() => supabaseMock.requireSupabase.mockReset());
-  afterEach(() => vi.unstubAllEnvs());
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("verifies a token-hash callback before restoring the session", async () => {
+    window.history.replaceState(null, "", "/auth/callback?token_hash=invite-token&type=invite");
+    const verifyOtp = vi.fn().mockResolvedValue({ error: null });
+    const getSession = vi.fn().mockResolvedValue({ data: { session: null }, error: null });
+    supabaseMock.requireSupabase.mockReturnValue({ auth: { verifyOtp, getSession } });
+
+    await expect(authService.getSnapshot()).resolves.toEqual({
+      session: null,
+      user: null,
+      profile: null,
+    });
+
+    expect(verifyOtp).toHaveBeenCalledWith({ token_hash: "invite-token", type: "invite" });
+    expect(getSession).toHaveBeenCalledOnce();
+    expect(window.location.href).toBe("http://localhost:3000/auth/callback");
+  });
+
+  it("rejects unsupported callback types without contacting Auth", async () => {
+    window.history.replaceState(null, "", "/auth/callback?token_hash=bad-token&type=recovery");
+    const verifyOtp = vi.fn();
+    supabaseMock.requireSupabase.mockReturnValue({ auth: { verifyOtp } });
+
+    await expect(authService.getSnapshot()).rejects.toMatchObject({
+      code: "authentication_required",
+      retryable: false,
+    });
+    expect(verifyOtp).not.toHaveBeenCalled();
+    expect(window.location.href).toBe("http://localhost:3000/auth/callback");
+  });
 
   it("drops an older async auth snapshot after an account switch", async () => {
     const first = deferred<{ data: Tables<"profiles"> | null; error: null }>();

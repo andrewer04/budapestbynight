@@ -57,6 +57,8 @@ Authenticated chronicle administrators call the function with JSON:
 
 Supported actions are `invite`, `resend`, `revoke`, and `set_role`. New invitations remain `pending` and do not count as usable membership until Auth records the first successful sign-in. The invitation preparation RPC locks the Auth user and reconciles membership plus invitation audit in one transaction, so a magic-link sign-in immediately before or after preparation cannot leave split state. Pending role changes update both records atomically and resends cannot restore a stale role. Revoking membership is chronicle-scoped and does not delete a shared Auth identity. Role changes and revocations use one database transaction with a per-chronicle lock, so concurrent requests cannot remove the final accepted administrator.
 
+The Edge Function reserves the invitation in Postgres before asking Auth to send email. Auth-user triggers bind that reservation by normalized email and activate it on the first successful sign-in, so a delivered link cannot outlive the corresponding membership write. Hosted Auth must use the same token-hash templates documented in `docs/deployment.md`; local development loads them from `supabase/templates/`.
+
 ## Upload contract
 
 The private buckets are `chronicle-portraits`, `chronicle-location-images`, and `chronicle-handouts`. Images accept JPEG, PNG, and WebP; handouts also accept PDF. Both table and bucket constraints cap files at 10 MiB.

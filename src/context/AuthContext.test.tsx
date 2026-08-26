@@ -19,12 +19,17 @@ import { AuthProvider, useAuth } from "./AuthContext";
 interface Deferred<T> {
   promise: Promise<T>;
   resolve(value: T): void;
+  reject(reason: unknown): void;
 }
 
 function deferred<T>(): Deferred<T> {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((next) => { resolve = next; });
-  return { promise, resolve };
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((next, fail) => {
+    resolve = next;
+    reject = fail;
+  });
+  return { promise, reject, resolve };
 }
 
 function profile(id: string, onboardingCompleted = false): Profile {
@@ -50,7 +55,7 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 describe("AuthProvider snapshot ordering", () => {
-  let authListener: ((event: "SIGNED_IN" | "SIGNED_OUT", value: AuthSnapshot) => void) | undefined;
+  let authListener: ((event: "INITIAL_SESSION" | "SIGNED_IN" | "SIGNED_OUT", value: AuthSnapshot) => void) | undefined;
 
   beforeEach(() => {
     for (const mock of Object.values(serviceMocks)) mock.mockReset();
@@ -80,6 +85,23 @@ describe("AuthProvider snapshot ordering", () => {
 
     expect(rendered.result.current.user?.id).toBe("user-b");
     expect(rendered.result.current.profile?.id).toBe("user-b");
+  });
+
+  it("does not let INITIAL_SESSION hide an in-flight callback failure", async () => {
+    const initialSnapshot = deferred<AuthSnapshot>();
+    serviceMocks.getSnapshot.mockReturnValueOnce(initialSnapshot.promise);
+    const rendered = renderHook(() => useAuth(), { wrapper });
+
+    act(() => authListener?.("INITIAL_SESSION", snapshot(null)));
+    expect(rendered.result.current.status).toBe("loading");
+
+    await act(async () => {
+      initialSnapshot.reject(new Error("The callback token is invalid."));
+      try { await initialSnapshot.promise; } catch { /* observed through provider state */ }
+    });
+
+    await waitFor(() => expect(rendered.result.current.status).toBe("error"));
+    expect(rendered.result.current.error).toMatchObject({ code: "unknown" });
   });
 
   it("invalidates an older retry as soon as a new account event starts", async () => {
