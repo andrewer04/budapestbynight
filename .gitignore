@@ -1,5 +1,6 @@
 node_modules/
 dist/
+history/
 .npm-cache/
 *.log
 *.tsbuildinfo

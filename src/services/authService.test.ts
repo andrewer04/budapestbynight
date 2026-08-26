@@ -63,7 +63,7 @@ function authSubscriptionClient(profileLoads: Map<string, Deferred<{ data: Table
     },
     from,
   };
-  return { client, emit: (event: AuthChangeEvent, value: Session | null) => authListener?.(event, value), unsubscribe };
+  return { client, emit: (event: AuthChangeEvent, value: Session | null) => authListener?.(event, value), unsubscribe, from };
 }
 
 describe("authService production hardening", () => {
@@ -97,6 +97,25 @@ describe("authService production hardening", () => {
     expect(listener).toHaveBeenCalledTimes(3);
     expect(listener.mock.calls[2]?.[1].user?.id).toBe("user-b");
     expect(listener.mock.calls[2]?.[1].profile?.id).toBe("user-b");
+  });
+
+  it("waits until the auth-state callback returns before querying the profile", async () => {
+    const profileLoad = deferred<{ data: Tables<"profiles"> | null; error: null }>();
+    const subscription = authSubscriptionClient(new Map([["user-a", profileLoad]]));
+    supabaseMock.requireSupabase.mockReturnValue(subscription.client);
+    const listener = vi.fn<(event: AuthChangeEvent | "DEMO_AUTH", snapshot: AuthSnapshot) => void>();
+    authService.subscribe(listener);
+
+    subscription.emit("SIGNED_IN", session("user-a"));
+
+    expect(listener).toHaveBeenCalledOnce();
+    expect(subscription.from).not.toHaveBeenCalled();
+
+    await Promise.resolve();
+    expect(subscription.from).toHaveBeenCalledWith("profiles");
+
+    profileLoad.resolve({ data: profileRow("user-a"), error: null });
+    await vi.waitFor(() => expect(listener).toHaveBeenCalledTimes(2));
   });
 
   it("treats a missing authenticated profile row as a recoverable auth error", async () => {

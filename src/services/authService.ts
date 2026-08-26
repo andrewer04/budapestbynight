@@ -59,7 +59,14 @@ export const authService = {
       // temporarily restore the previous account while this profile loads.
       listener(event, { session, user, profile: null, profilePending: Boolean(user) });
       if (!session?.user) return;
-      void emitSnapshot(listener, event, session, () => active && snapshotGeneration === generation);
+      // Supabase invokes auth-state listeners while it is updating its session
+      // storage. Starting a PostgREST request inside that synchronous callback
+      // can therefore race the new access token and produce a one-off 401 on a
+      // magic-link callback. Defer the profile lookup until that update has
+      // completed, while retaining the generation guard below.
+      queueMicrotask(() => {
+        void emitSnapshot(listener, event, session, () => active && snapshotGeneration === generation);
+      });
     });
     return () => {
       active = false;
