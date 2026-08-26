@@ -1,4 +1,5 @@
 import { Children, cloneElement, isValidElement, useEffect, useId, useRef, type ButtonHTMLAttributes, type PropsWithChildren, type ReactElement, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { AlertCircle, AlertTriangle, LoaderCircle, LockKeyhole, RefreshCw, ShieldX, X } from "lucide-react";
 import type { Priority, Visibility } from "../types";
 
@@ -101,7 +102,7 @@ export function Dialog({ title, description, children, onClose, wide = false }: 
     }
   };
 
-  return (
+  return createPortal(
     <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <section ref={dialogRef} className={`dialog${wide ? " dialog--wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={description ? descriptionId : undefined} onKeyDown={trapFocus}>
         <header className="dialog__header">
@@ -113,7 +114,8 @@ export function Dialog({ title, description, children, onClose, wide = false }: 
         </header>
         <div className="dialog__body">{children}</div>
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

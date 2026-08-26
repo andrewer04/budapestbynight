@@ -106,6 +106,7 @@ describe("Dialog keyboard and focus behavior", () => {
     const titleInput = screen.getByRole("textbox", { name: "Record title" });
     const saveButton = screen.getByRole("button", { name: "Save record" });
 
+    expect(dialog.closest(".dialog-backdrop")?.parentElement).toBe(document.body);
     expect(dialog).toHaveAccessibleDescription("Review this chronicle entry.");
     expect(titleInput).toHaveFocus();
     expect(document.body).toHaveStyle({ overflow: "hidden" });

@@ -21,6 +21,7 @@
   --danger: #e6504c;
   --radius: 8px;
   --shadow: 0 18px 55px rgba(0, 0, 0, 0.34);
+  --topbar-height: 82px;
   background: var(--bg);
   color: var(--text);
   font-synthesis: none;
@@ -298,9 +299,9 @@ main { flex: 1; }
 .wishlist-list p { margin: 5px 0 0; color: var(--muted); font-size: 10px; }
 .wishlist-list article > span:last-child { color: var(--muted); font-size: 11px; text-align: right; }
 
-.dialog-backdrop { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 20px; background: rgba(3,5,6,.79); backdrop-filter: blur(8px); animation: fade-in .16s ease; }
+.dialog-backdrop { position: fixed; inset: var(--topbar-height) 0 0; z-index: 70; display: grid; place-items: center; padding: 20px; background: rgba(3,5,6,.79); backdrop-filter: blur(8px); animation: fade-in .16s ease; }
 @keyframes fade-in { from { opacity: 0; } }
-.dialog { width: min(560px,100%); max-height: min(760px,calc(100vh - 40px)); overflow: auto; background: #11181b; border: 1px solid #424b50; border-radius: 9px; box-shadow: 0 30px 100px rgba(0,0,0,.7); animation: dialog-in .2s ease; }
+.dialog { width: min(560px,100%); max-height: min(760px,calc(100dvh - var(--topbar-height) - 40px)); overflow: auto; background: #11181b; border: 1px solid #424b50; border-radius: 9px; box-shadow: 0 30px 100px rgba(0,0,0,.7); animation: dialog-in .2s ease; }
 .dialog--wide { width: min(760px,100%); }
 @keyframes dialog-in { from { opacity: 0; transform: translateY(10px) scale(.99); } }
 .dialog__header { display: flex; align-items: start; justify-content: space-between; gap: 20px; padding: 22px 24px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: #11181b; z-index: 2; }
@@ -473,6 +474,7 @@ main { flex: 1; }
 }
 
 @media (max-width: 880px) {
+  :root { --topbar-height: 70px; }
   .topbar { height: 70px; grid-template-columns: 1fr auto; padding-inline: 18px; }
   .brand { min-width: 0; }
   .brand__mark { width: 38px; height: 38px; }
@@ -568,7 +570,7 @@ main { flex: 1; }
   .location-hero { min-height: 350px; padding: 25px 20px; }
   .location-hero h1 { font-size: 44px; }
   .dialog-backdrop { padding: 8px; align-items: end; }
-  .dialog { max-height: calc(100vh - 16px); border-radius: 9px 9px 0 0; }
+  .dialog { max-height: calc(100dvh - var(--topbar-height) - 16px); border-radius: 9px 9px 0 0; }
   .dialog__header, .dialog__body { padding-inline: 18px; }
   .app-footer { flex-direction: column; justify-content: center; text-align: center; padding-block: 17px; }
 }
