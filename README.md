@@ -20,6 +20,16 @@ npm run dev
 
 Copy the local API URL and anon key printed by `supabase start` into `.env.local`, then open `http://127.0.0.1:5173/`. The reset command replays every migration and loads the development seed chronicle.
 
+### Start with an empty portal
+
+To create the schema without loading the development chronicle, run:
+
+```powershell
+npm run db:reset -- --no-seed
+```
+
+This clears the local database and reapplies every migration, but skips `supabase/seed.sql`. Set `VITE_DEMO_MODE=false` in `.env.local` as well; demo mode shows separate in-memory data even when the database is empty.
+
 To exercise the UI without Docker or credentials, set `VITE_DEMO_MODE=true` in `.env.local`. Demo data lives only in memory, never in `localStorage`, and resets on reload. Production builds must set `VITE_DEMO_MODE=false` and provide both Supabase variables.
 
 ## Environment variables
