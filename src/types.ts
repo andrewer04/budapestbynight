@@ -144,6 +144,8 @@ export interface Character extends ContentMetadata {
   id: string;
   subjectId?: string;
   profileId?: string;
+  characterKind?: "player_character" | "ghoul";
+  ghoulMasterCharacterId?: string;
   characterName: string;
   playerDisplayName?: string;
   archetype: string;

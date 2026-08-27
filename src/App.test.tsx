@@ -82,7 +82,7 @@ function portalState() {
     coterieActions: {
       saveInventory: asyncAction(), archiveInventory: asyncAction(), restoreInventory: asyncAction(),
       saveBoon: asyncAction(), archiveBoon: asyncAction(), restoreBoon: asyncAction(),
-      saveCharacter: asyncAction(), archiveCharacter: asyncAction(), restoreCharacter: asyncAction(),
+      saveCharacter: asyncAction(), createGhoul: asyncAction(), claimGhoul: asyncAction(), releaseGhoul: asyncAction(), archiveCharacter: asyncAction(), restoreCharacter: asyncAction(),
       saveWishlist: asyncAction(), archiveWishlist: asyncAction(), restoreWishlist: asyncAction(),
     },
     mySpaceActions: {

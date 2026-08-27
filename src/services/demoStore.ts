@@ -351,10 +351,12 @@ function createInitialState(): DemoState {
       notes: "",
     })),
     subjects: [...characterSubjects, ...npcSubjects],
-    characters: source.characters.map((character) => ({
+    characters: source.characters.map((character, index) => ({
       ...shared(character.id),
       subjectId: `${character.id}-subject`,
       profileId: null,
+      characterKind: index === source.characters.length - 1 ? "ghoul" : "player_character",
+      ghoulMasterCharacterId: null,
       name: character.characterName,
       clan: character.archetype.split("·")[0]?.trim() ?? "",
       concept: character.archetype,

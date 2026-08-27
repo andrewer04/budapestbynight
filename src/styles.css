@@ -268,6 +268,15 @@ main { flex: 1; }
 .character-card h2 { margin: 8px 0 5px; font: 24px Georgia,serif; }
 .character-card p { color: var(--muted); margin: 0 0 20px; font-size: 11px; }
 .character-card small { color: #b5bbbc; line-height: 1.55; }
+.character-directory { display: grid; gap: 34px; }
+.character-directory > section { display: grid; gap: 16px; }
+.section-heading { display: flex; align-items: end; justify-content: space-between; gap: 18px; }
+.section-heading h2 { display: flex; align-items: center; gap: 9px; margin: 0; font: 22px Georgia,serif; }
+.section-heading h2 svg { width: 20px; color: var(--gold); }
+.section-heading p { margin: 5px 0 0; color: var(--muted); font-size: 11px; }
+.ghoul-section { padding-top: 26px; border-top: 1px solid var(--border); }
+.character-card--ghoul { background: linear-gradient(140deg,rgba(96,72,45,.24),var(--surface)); }
+.character-card--ghoul .character-monogram svg { width: 34px; height: 34px; }
 .ledger-layout { display: grid; grid-template-columns: 210px minmax(0,1fr); gap: 18px; align-items: start; }
 .ledger-views { border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 8px; display: grid; background: var(--surface); position: sticky; top: 106px; }
 .ledger-views > span { padding: 5px 10px 12px; color: var(--gold); text-transform: uppercase; letter-spacing: .08em; font: 10px Georgia,serif; }

@@ -62,6 +62,9 @@ export interface PortalCoterieActions {
   archiveBoon(boon: Boon): Promise<void>;
   restoreBoon(boon: Boon): Promise<void>;
   saveCharacter(character: Character): Promise<void>;
+  createGhoul(character: Character): Promise<void>;
+  claimGhoul(character: Character): Promise<void>;
+  releaseGhoul(character: Character): Promise<void>;
   archiveCharacter(character: Character): Promise<void>;
   restoreCharacter(character: Character): Promise<void>;
   saveWishlist(item: WishlistItem): Promise<void>;
@@ -226,7 +229,9 @@ export function usePortalState() {
         reason: record.reason, date: record.date, relatedSession: record.relatedSessionId ?? undefined, notes: record.notes || undefined,
       })),
       characters: world.characters.map((record) => ({
-        ...metadata(record), id: record.id, subjectId: record.subjectId, profileId: record.profileId ?? undefined, characterName: record.name, playerDisplayName: record.profileId ? memberNames.get(record.profileId) : undefined,
+        ...metadata(record), id: record.id, subjectId: record.subjectId, profileId: record.profileId ?? undefined,
+        characterKind: record.characterKind, ghoulMasterCharacterId: record.ghoulMasterCharacterId ?? undefined,
+        characterName: record.name, playerDisplayName: record.profileId ? memberNames.get(record.profileId) : undefined,
         archetype: record.concept || record.clan, description: record.description, background: record.background || undefined,
         portraitUrl: record.imagePath ?? undefined, npcIds: record.npcIds, locationIds: record.locationIds,
         questIds: record.questIds, sessionIds: record.sessionIds,
@@ -322,6 +327,11 @@ export function usePortalState() {
       const values = { characterName: character.characterName, clan: character.archetype || null, description: character.description, background: character.background ?? "", knownConnections: existing?.knownConnections ?? "", visibility: character.visibility ?? "shared", ownerId: character.visibility === "private" ? character.ownerId ?? auth.user?.id ?? null : null, revealAt: character.revealAt ?? null };
       if (existing) await world.updateCharacter(existing.id, values, viewVersion(character, existing)); else await world.createCharacter(values);
     },
+    createGhoul: async (ghoul) => {
+      await world.createGhoul({ characterName: ghoul.characterName, clan: ghoul.archetype || null, description: ghoul.description, background: ghoul.background ?? "", knownConnections: "" });
+    },
+    claimGhoul: async (ghoul) => { await world.claimGhoul(ghoul.id); },
+    releaseGhoul: async (ghoul) => { await world.releaseGhoul(ghoul.id); },
     archiveCharacter: async (character) => { const record = required(world.characters, character.id, "Character"); await world.archiveCharacter(record.id, viewVersion(character, record)); },
     restoreCharacter: async (character) => { const record = required(world.characters, character.id, "Character"); await world.restoreCharacter(record.id, viewVersion(character, record)); },
     saveWishlist: async (item) => {
@@ -331,7 +341,7 @@ export function usePortalState() {
     },
     archiveWishlist: async (item) => { const record = required(world.wishlist, item.id, "Wishlist entry"); await world.archiveWishlist(record.id, viewVersion(item, record)); },
     restoreWishlist: async (item) => { const record = required(world.wishlist, item.id, "Wishlist entry"); await world.restoreWishlist(record.id, viewVersion(item, record)); },
-  }), [archiveInventory, auth.profile, auth.user?.id, boons.archive, boons.boons, boons.create, boons.restore, boons.update, restoreInventory, saveInventory, world.archiveCharacter, world.archiveWishlist, world.characters, world.createCharacter, world.createWishlist, world.restoreCharacter, world.restoreWishlist, world.subjects, world.updateCharacter, world.updateWishlist, world.wishlist]);
+  }), [archiveInventory, auth.profile, auth.user?.id, boons.archive, boons.boons, boons.create, boons.restore, boons.update, restoreInventory, saveInventory, world.archiveCharacter, world.archiveWishlist, world.characters, world.claimGhoul, world.createCharacter, world.createGhoul, world.createWishlist, world.releaseGhoul, world.restoreCharacter, world.restoreWishlist, world.subjects, world.updateCharacter, world.updateWishlist, world.wishlist]);
 
   const mySpaceActions = useMemo<PortalMySpaceActions>(() => ({
     saveNote: async (note) => {

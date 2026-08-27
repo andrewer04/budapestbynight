@@ -49,9 +49,9 @@ export interface Database {
         ContentUpdate & { title?: string; description_markdown?: string; status?: QuestStatus; priority?: QuestPriority; owner_subject_id?: string | null; owner_label?: string; due_at?: string | null; completed_at?: string | null; outcome_markdown?: string | null }
       >;
       characters: TableDefinition<
-        ContentRow & { subject_id: string; player_profile_id: string | null; character_name: string; clan: string | null; description_markdown: string; background_markdown: string; known_connections_markdown: string },
-        ContentInsert & { subject_id?: string; character_name: string; clan?: string | null; description_markdown?: string; background_markdown?: string; known_connections_markdown?: string },
-        ContentUpdate & { subject_id?: string; character_name?: string; clan?: string | null; description_markdown?: string; background_markdown?: string; known_connections_markdown?: string }
+        ContentRow & { subject_id: string; player_profile_id: string | null; character_kind: CharacterKind; ghoul_master_character_id: string | null; character_name: string; clan: string | null; description_markdown: string; background_markdown: string; known_connections_markdown: string },
+        ContentInsert & { subject_id?: string; player_profile_id?: string | null; character_kind?: CharacterKind; ghoul_master_character_id?: string | null; character_name: string; clan?: string | null; description_markdown?: string; background_markdown?: string; known_connections_markdown?: string },
+        ContentUpdate & { subject_id?: string; player_profile_id?: string | null; character_kind?: CharacterKind; ghoul_master_character_id?: string | null; character_name?: string; clan?: string | null; description_markdown?: string; background_markdown?: string; known_connections_markdown?: string }
       >;
       npcs: TableDefinition<
         ContentRow & { subject_id: string; name: string; alias: string | null; faction: string | null; relationship: string | null; status: NpcStatus; description_markdown: string; first_appearance_session_id: string | null; shared_search_vector: unknown | null },
@@ -119,6 +119,21 @@ export interface Database {
       is_chronicle_storyteller: { Args: { p_chronicle_id: string }; Returns: boolean };
       can_read_content: { Args: { p_chronicle_id: string; p_visibility: ContentVisibility; p_owner_id: string | null; p_reveal_at: string | null }; Returns: boolean };
       can_write_content: { Args: { p_chronicle_id: string; p_visibility: ContentVisibility; p_owner_id: string | null; p_reveal_at: string | null }; Returns: boolean };
+      is_chronicle_character_staff: { Args: { p_chronicle_id: string }; Returns: boolean };
+      can_write_character: { Args: { p_chronicle_id: string; p_visibility: ContentVisibility; p_owner_id: string | null; p_reveal_at: string | null; p_character_kind: CharacterKind; p_player_profile_id: string | null }; Returns: boolean };
+      create_my_ghoul: {
+        Args: {
+          p_chronicle_id: string;
+          p_character_name: string;
+          p_clan?: string | null;
+          p_description_markdown?: string;
+          p_background_markdown?: string;
+          p_known_connections_markdown?: string;
+        };
+        Returns: Tables<"characters">;
+      };
+      claim_my_ghoul: { Args: { p_chronicle_id: string; p_ghoul_id: string }; Returns: Tables<"characters"> };
+      release_my_ghoul: { Args: { p_chronicle_id: string; p_ghoul_id: string }; Returns: Tables<"characters"> };
       shares_active_chronicle: { Args: { p_other_user_id: string }; Returns: boolean };
       can_read_entity: { Args: { p_entity_type: string; p_entity_id: string }; Returns: boolean };
       can_write_entity: { Args: { p_entity_type: string; p_entity_id: string }; Returns: boolean };
@@ -142,6 +157,7 @@ export interface Database {
       quest_priority: QuestPriority;
       quest_status: QuestStatus;
       subject_kind: SubjectKind;
+      character_kind: CharacterKind;
       npc_status: NpcStatus;
       boon_severity: BoonSeverity;
       boon_status: BoonStatus;
@@ -161,6 +177,7 @@ export type ContentVisibility = "shared" | "private" | "storyteller_only" | "sch
 type QuestPriority = "low" | "normal" | "high" | "urgent";
 type QuestStatus = "upcoming" | "ongoing" | "completed";
 type SubjectKind = "player_character" | "npc";
+type CharacterKind = "player_character" | "ghoul";
 type NpcStatus = "active" | "missing" | "dead" | "unknown";
 type BoonSeverity = "trivial" | "minor" | "major" | "life";
 type BoonStatus = "owed" | "called_in" | "fulfilled" | "disputed";
@@ -187,3 +204,4 @@ export type Enums<T extends keyof Database["public"]["Enums"]> = Database["publi
 export type MembershipRole = Enums<"app_role">;
 export type MembershipStatusType = Enums<"membership_status">;
 export type ContentVisibilityType = Enums<"content_visibility">;
+export type CharacterKindType = Enums<"character_kind">;

@@ -59,6 +59,20 @@ Supported actions are `invite`, `resend`, `revoke`, and `set_role`. Player invit
 
 The Edge Function reserves the invitation in Postgres before asking Auth to send email. Auth-user triggers bind that reservation by normalized email and activate it on the first successful sign-in, so a delivered link cannot outlive the corresponding membership write. Hosted Auth must use the same token-hash templates documented in `docs/deployment.md`; local development loads them from `supabase/templates/`.
 
+## Player-owned ghouls
+
+`characters.character_kind` distinguishes invitation-eligible player
+characters from ghouls. An assigned ghoul stores both the Player profile and
+that membership's primary character; an unassigned ghoul stores neither.
+Authenticated Players self-manage these links through `create_my_ghoul`,
+`claim_my_ghoul`, and `release_my_ghoul`. The RPCs derive identity from
+`auth.uid()`, lock chronicle, membership, and character rows in a consistent
+order, and are the only browser-accessible ownership mutation path. Ghoul
+profile edits are limited by RLS to the owning Player, Storytellers, and
+administrators. Invitations, role changes, and revocation continue to treat
+the membership primary character as canonical and release ghoul links when a
+Player loses that role.
+
 ## Upload contract
 
 The private buckets are `chronicle-portraits`, `chronicle-location-images`, and `chronicle-handouts`. Images accept JPEG, PNG, and WebP; handouts also accept PDF. Both table and bucket constraints cap files at 10 MiB.

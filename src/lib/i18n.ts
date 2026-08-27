@@ -180,6 +180,22 @@ const hu: Record<string, string> = {
   "Compromised": "Veszélyeztetett",
   "Inventory": "Felszerelés",
   "Characters": "Karakterek",
+  "Player characters": "Játékoskarakterek",
+  "Invitation-assigned identities and the public coterie directory.": "A meghíváskor hozzárendelt identitások és a kotéria nyilvános karakterjegyzéke.",
+  "Ghouls": "Ghoulok",
+  "Retainers played by a member while their invitation character remains primary.": "A tag által játszott szolgák, miközben a meghíváskor kapott karakter marad az elsődleges.",
+  "Add ghoul": "Ghoul hozzáadása",
+  "Unassigned ghoul": "Gazdátlan ghoul",
+  "No master assigned": "Nincs mesterhez rendelve",
+  "Claiming…": "Igénylés…",
+  "Claim ghoul": "Ghoul igénylése",
+  "Release": "Elengedés",
+  "Release ghoul": "Ghoul elengedése",
+  "Release this ghoul?": "Elengeded ezt a ghoult?",
+  "No archived ghouls": "Nincsenek archivált ghoulok",
+  "No ghouls yet": "Még nincsenek ghoulok",
+  "Archived ghoul profiles will appear here.": "Az archivált ghoulprofilok itt jelennek meg.",
+  "Players can create a ghoul or claim an unassigned one.": "A játékosok létrehozhatnak egy ghoult, vagy igényelhetnek egy gazdátlant.",
   "Boon ledger": "Szívességnapló",
   "Wishlist": "Kívánságlista",
   "Item": "Tárgy",
@@ -422,6 +438,9 @@ function translate(value: string): string {
     .replace(/^Good evening,\s+(.+)$/, "Jó estét, $1")
     .replace(/^Session (\d+)$/, "$1. alkalom")
     .replace(/^Role for (.+)$/, "$1 szerepköre")
+    .replace(/^Played by (.+)$/, "Játssza: $1")
+    .replace(/^Ghoul of (.+)$/, "$1 ghoulja")
+    .replace(/^(.+) will keep their profile and history, but will become unassigned and claimable by another player\.$/, "$1 profilja és előzményei megmaradnak, de gazdátlanná és más játékos által igényelhetővé válik.")
     .replace(/^Role for$/, "Szerepkör")
     .replace(/^(\d+) members$/, "$1 tag")
     .replace(/^(\d+) pending$/, "$1 függőben");

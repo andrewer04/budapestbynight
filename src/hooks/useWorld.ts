@@ -6,6 +6,7 @@ import {
   worldService,
   type CharacterInput,
   type CharacterPatch,
+  type GhoulInput,
   type LocationInput,
   type LocationPatch,
   type NpcInput,
@@ -40,6 +41,9 @@ export function useWorld(includeArchived = false) {
   const archiveRule = useCallback(async (id: string, expected: VersionStamp) => { const record = await worldService.archiveRule(id, expected); await refresh(); return record; }, [refresh]);
   const restoreRule = useCallback(async (id: string, expected: VersionStamp) => { const record = await worldService.restoreRule(id, expected); await refresh(); return record; }, [refresh]);
   const createCharacter = useCallback(async (input: Omit<CharacterInput, "chronicleId" | "createdBy">) => { const record = await worldService.createCharacter(identity(input)); await refresh(); return record; }, [identity, refresh]);
+  const createGhoul = useCallback(async (input: Omit<GhoulInput, "chronicleId" | "createdBy">) => { const record = await worldService.createGhoul(identity(input)); await refresh(); return record; }, [identity, refresh]);
+  const claimGhoul = useCallback(async (ghoulId: string) => { if (!activeChronicle) throw new Error("Choose a chronicle first."); const record = await worldService.claimGhoul(activeChronicle.id, ghoulId); await refresh(); return record; }, [activeChronicle?.id, refresh]);
+  const releaseGhoul = useCallback(async (ghoulId: string) => { if (!activeChronicle) throw new Error("Choose a chronicle first."); const record = await worldService.releaseGhoul(activeChronicle.id, ghoulId); await refresh(); return record; }, [activeChronicle?.id, refresh]);
   const updateCharacter = useCallback(async (id: string, patch: CharacterPatch, expected: VersionStamp) => { const record = await worldService.updateCharacter(id, patch, expected); await refresh(); return record; }, [refresh]);
   const archiveCharacter = useCallback(async (id: string, expected: VersionStamp) => { const record = await worldService.archiveCharacter(id, expected); await refresh(); return record; }, [refresh]);
   const restoreCharacter = useCallback(async (id: string, expected: VersionStamp) => { const record = await worldService.restoreCharacter(id, expected); await refresh(); return record; }, [refresh]);
@@ -48,5 +52,5 @@ export function useWorld(includeArchived = false) {
   const archiveWishlist = useCallback(async (id: string, expected: VersionStamp) => { const record = await worldService.archiveWishlist(id, expected); await refresh(); return record; }, [refresh]);
   const restoreWishlist = useCallback(async (id: string, expected: VersionStamp) => { const record = await worldService.restoreWishlist(id, expected); await refresh(); return record; }, [refresh]);
 
-  return { ...resource, world: resource.data, ...resource.data, createNpc, updateNpc, archiveNpc, restoreNpc, createLocation, updateLocation, archiveLocation, restoreLocation, createRule, updateRule, archiveRule, restoreRule, createCharacter, updateCharacter, archiveCharacter, restoreCharacter, createWishlist, updateWishlist, archiveWishlist, restoreWishlist };
+  return { ...resource, world: resource.data, ...resource.data, createNpc, updateNpc, archiveNpc, restoreNpc, createLocation, updateLocation, archiveLocation, restoreLocation, createRule, updateRule, archiveRule, restoreRule, createCharacter, createGhoul, claimGhoul, releaseGhoul, updateCharacter, archiveCharacter, restoreCharacter, createWishlist, updateWishlist, archiveWishlist, restoreWishlist };
 }

@@ -11,7 +11,7 @@ function actions(): CoterieActions {
   return {
     saveInventory: action, archiveInventory: action, restoreInventory: action,
     saveBoon: action, archiveBoon: action, restoreBoon: action,
-    saveCharacter: action, archiveCharacter: action, restoreCharacter: action,
+    saveCharacter: action, createGhoul: action, claimGhoul: action, releaseGhoul: action, archiveCharacter: action, restoreCharacter: action,
     saveWishlist: action, archiveWishlist: action, restoreWishlist: action,
   };
 }
@@ -62,5 +62,39 @@ describe("Coterie boon editor", () => {
     expect(screen.getByText("Visible by subject identity")).toBeInTheDocument();
     expect(screen.queryByText("Must not match by label")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Owed by me\s*1/ })).toBeInTheDocument();
+  });
+});
+
+describe("player-owned ghouls", () => {
+  it("separates ghouls and lets a Player claim and release eligible records", async () => {
+    const user = userEvent.setup();
+    const membershipActions = actions();
+    const primary = { ...seedData.characters[0]!, id: "primary", characterKind: "player_character" as const, profileId: "profile-a", playerDisplayName: "Dóra Kiss" };
+    const ownedGhoul = { ...seedData.characters[1]!, id: "owned-ghoul", characterName: "Bence", characterKind: "ghoul" as const, profileId: "profile-a", playerDisplayName: "Dóra Kiss", ghoulMasterCharacterId: primary.id };
+    const unassignedGhoul = { ...seedData.characters[2]!, id: "free-ghoul", characterName: "Júlia", characterKind: "ghoul" as const, profileId: undefined, playerDisplayName: undefined, ghoulMasterCharacterId: undefined };
+    const state = { ...seedData, characters: [primary, ownedGhoul, unassignedGhoul] };
+
+    render(<MemoryRouter initialEntries={["/coterie?tab=characters"]}><CoteriePage state={state} actions={membershipActions} currentProfileId="profile-a" currentRole="player" primaryCharacterId="primary" /></MemoryRouter>);
+
+    expect(screen.getByRole("heading", { name: "Player characters" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Ghouls/ })).toBeInTheDocument();
+    expect(screen.getByText("Ghoul of Ilona Székely")).toBeInTheDocument();
+    expect(screen.getByText("Unassigned ghoul")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Claim ghoul" }));
+    expect(membershipActions.claimGhoul).toHaveBeenCalledWith(unassignedGhoul);
+
+    await user.click(screen.getByRole("button", { name: "Release" }));
+    expect(screen.getByRole("heading", { name: "Release this ghoul?" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Release ghoul" }));
+    expect(membershipActions.releaseGhoul).toHaveBeenCalledWith(ownedGhoul);
+  });
+
+  it("lets staff edit another player's ghoul without exposing ownership actions", () => {
+    const otherGhoul = { ...seedData.characters[1]!, id: "other-ghoul", characterKind: "ghoul" as const, profileId: "other-player", playerDisplayName: "Other Player", ghoulMasterCharacterId: "other-primary" };
+    render(<MemoryRouter initialEntries={["/coterie?tab=characters"]}><CoteriePage state={{ ...seedData, characters: [otherGhoul] }} actions={actions()} currentProfileId="staff" currentRole="storyteller" /></MemoryRouter>);
+    expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Claim ghoul" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Release" })).not.toBeInTheDocument();
   });
 });

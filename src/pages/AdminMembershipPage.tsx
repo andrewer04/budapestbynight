@@ -29,7 +29,7 @@ export function AdminMembershipPage({ memberships, invitations, characters, acti
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [playerRoleTarget, setPlayerRoleTarget] = useState<Membership | null>(null);
   const reservedCharacterIds = new Set(invitations.filter((invitation) => invitation.status === "pending").map((invitation) => invitation.characterId).filter(Boolean));
-  const availableCharacters = characters.filter((character) => character.visibility === "shared" && !character.archivedAt && !character.profileId && !reservedCharacterIds.has(character.id));
+  const availableCharacters = characters.filter((character) => (character.characterKind ?? "player_character") === "player_character" && character.visibility === "shared" && !character.archivedAt && !character.profileId && !reservedCharacterIds.has(character.id));
   const characterNames = new Map(characters.map((character) => [character.id, character.characterName]));
 
   const run = async (id: string, operation: () => Promise<void>) => {

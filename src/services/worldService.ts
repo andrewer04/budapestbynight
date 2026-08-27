@@ -8,7 +8,7 @@ import type {
   VersionStamp,
   WishlistRecord,
 } from "../lib/models";
-import { StaleWriteError } from "../lib/errors";
+import { DataError, StaleWriteError, permissionDenied, validationError } from "../lib/errors";
 import { isDemoMode, requireSupabase } from "../lib/supabase";
 import { optionalText, requireText } from "../lib/validation";
 import { getDemoState, newDemoId, updateDemoState, type DemoState } from "./demoStore";
@@ -78,6 +78,8 @@ export interface CharacterInput extends BaseWorldInput {
 }
 
 export type CharacterPatch = Partial<Omit<CharacterInput, "chronicleId" | "createdBy" | "subjectId">>;
+
+export type GhoulInput = Omit<CharacterInput, "subjectId" | "visibility" | "ownerId" | "revealAt">;
 
 export interface WishlistInput extends BaseWorldInput {
   name: string;
@@ -291,6 +293,67 @@ export const worldService = {
     return mapCharacter(row, []);
   },
 
+  async createGhoul(input: GhoulInput): Promise<CharacterRecord> {
+    const characterName = requireText(input.characterName, "Character name", 120);
+    const clan = optionalText(input.clan, 120);
+    if (isDemoMode) {
+      const primary = requireDemoGhoulPrimary(input.chronicleId);
+      const now = new Date().toISOString();
+      const subjectId = newDemoId("subject");
+      const values = normalizeCharacterInput({ ...input, characterName, clan, subjectId, visibility: "shared" });
+      values.player_profile_id = getDemoState().membership.profileId;
+      values.character_kind = "ghoul";
+      values.ghoul_master_character_id = primary.id;
+      const record = mapDemoCharacter(newDemoId("character"), subjectId, values, now);
+      updateDemoState("world", (state) => ({
+        ...state,
+        characters: [record, ...state.characters],
+        subjects: [{ id: subjectId, chronicleId: input.chronicleId, kind: "character", name: record.name, historicalLabel: record.name, createdBy: input.createdBy, createdAt: now, updatedAt: now }, ...state.subjects],
+      }));
+      return record;
+    }
+    const row = unwrap(await requireSupabase().rpc("create_my_ghoul", {
+      p_chronicle_id: input.chronicleId,
+      p_character_name: characterName,
+      p_clan: clan,
+      p_description_markdown: input.description?.trim() ?? "",
+      p_background_markdown: input.background?.trim() ?? "",
+      p_known_connections_markdown: input.knownConnections?.trim() ?? "",
+    }), "Could not create the ghoul.");
+    return mapCharacter(row, []);
+  },
+
+  async claimGhoul(chronicleId: string, ghoulId: string): Promise<CharacterRecord> {
+    if (isDemoMode) {
+      const primary = requireDemoGhoulPrimary(chronicleId);
+      const current = getDemoState();
+      const ghoul = current.characters.find((character) => character.id === ghoulId && character.chronicleId === chronicleId);
+      if (!ghoul) throw new DataError({ code: "not_found", message: "Ghoul not found.", status: 404 });
+      if (ghoul.characterKind !== "ghoul" || ghoul.visibility !== "shared" || ghoul.archivedAt) throw validationError("Only an active shared ghoul may be claimed.");
+      if (ghoul.profileId || ghoul.ghoulMasterCharacterId) throw new DataError({ code: "conflict", message: "Ghoul is already assigned.", status: 409 });
+      const next = nextVersion({ ...ghoul, profileId: current.membership.profileId, ghoulMasterCharacterId: primary.id });
+      updateDemoState("world", (state) => ({ ...state, characters: state.characters.map((character) => character.id === ghoulId ? next : character) }));
+      return next;
+    }
+    const row = unwrap(await requireSupabase().rpc("claim_my_ghoul", { p_chronicle_id: chronicleId, p_ghoul_id: ghoulId }), "Could not claim the ghoul.");
+    return mapCharacter(row, []);
+  },
+
+  async releaseGhoul(chronicleId: string, ghoulId: string): Promise<CharacterRecord> {
+    if (isDemoMode) {
+      const primary = requireDemoGhoulPrimary(chronicleId);
+      const current = getDemoState();
+      const ghoul = current.characters.find((character) => character.id === ghoulId && character.chronicleId === chronicleId);
+      if (!ghoul) throw new DataError({ code: "not_found", message: "Ghoul not found.", status: 404 });
+      if (ghoul.characterKind !== "ghoul" || ghoul.profileId !== current.membership.profileId || ghoul.ghoulMasterCharacterId !== primary.id) throw permissionDenied("Only the owning player may release this ghoul.");
+      const next = nextVersion({ ...ghoul, profileId: null, ghoulMasterCharacterId: null });
+      updateDemoState("world", (state) => ({ ...state, characters: state.characters.map((character) => character.id === ghoulId ? next : character) }));
+      return next;
+    }
+    const row = unwrap(await requireSupabase().rpc("release_my_ghoul", { p_chronicle_id: chronicleId, p_ghoul_id: ghoulId }), "Could not release the ghoul.");
+    return mapCharacter(row, []);
+  },
+
   async updateCharacter(characterId: string, patch: CharacterPatch, expected: VersionStamp): Promise<CharacterRecord> {
     if (isDemoMode) return updateDemoCharacter(characterId, patch, expected);
     const client = requireSupabase();
@@ -469,6 +532,7 @@ function mapSubject(row: Tables<"subjects">): SubjectRecord {
 function mapCharacter(row: Tables<"characters">, subjects: SubjectRecord[]): CharacterRecord {
   return {
     ...mapContentMetadata(row), subjectId: row.subject_id, profileId: row.player_profile_id,
+    characterKind: row.character_kind, ghoulMasterCharacterId: row.ghoul_master_character_id,
     name: subjects.find((subject) => subject.id === row.subject_id)?.name ?? row.character_name,
     clan: row.clan ?? "", concept: row.clan ?? "", description: row.description_markdown,
     background: row.background_markdown, knownConnections: row.known_connections_markdown,
@@ -566,12 +630,25 @@ function updateDemoRule(id: string, patch: RulePatch, expected: VersionStamp): H
 
 function mapDemoCharacter(id: string, subjectId: string, values: TablesInsert<"characters">, now: string): CharacterRecord {
   return {
-    id, subjectId, chronicleId: values.chronicle_id, profileId: null,
+    id, subjectId, chronicleId: values.chronicle_id, profileId: values.player_profile_id ?? null,
+    characterKind: values.character_kind ?? "player_character", ghoulMasterCharacterId: values.ghoul_master_character_id ?? null,
     name: values.character_name, clan: values.clan ?? "", concept: values.clan ?? "",
     description: values.description_markdown ?? "", background: values.background_markdown ?? "", knownConnections: values.known_connections_markdown ?? "",
     imagePath: null, npcIds: [], locationIds: [], questIds: [], sessionIds: [], createdBy: values.created_by ?? null,
     createdAt: now, updatedAt: now, revision: 1, archivedAt: null, visibility: values.visibility ?? "shared", ownerId: values.owner_id ?? null, revealAt: values.reveal_at ?? null,
   };
+}
+
+function requireDemoGhoulPrimary(chronicleId: string): CharacterRecord {
+  const current = getDemoState();
+  if (current.chronicle.id !== chronicleId || current.membership.chronicleId !== chronicleId || current.membership.status !== "active" || current.membership.role !== "player") {
+    throw permissionDenied("Active Player membership is required to manage ghouls.");
+  }
+  const primary = current.characters.find((character) => character.id === current.membership.primaryCharacterId);
+  if (!primary || primary.characterKind !== "player_character" || primary.profileId !== current.membership.profileId || primary.visibility !== "shared" || primary.archivedAt) {
+    throw validationError("An active shared primary character is required to manage ghouls.");
+  }
+  return primary;
 }
 
 function updateDemoCharacter(id: string, patch: CharacterPatch, expected: VersionStamp): CharacterRecord {

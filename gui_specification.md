@@ -188,6 +188,12 @@ Each profile includes:
 
 Character sheets are out of scope for the initial release but may later be linked from this profile.
 
+The invitation-assigned character remains the player's primary identity. A
+Player may also create or claim shared ghoul profiles linked to that primary
+character. Ghouls appear in a separate directory section; their owner,
+Storytellers, and administrators may edit them. Releasing a ghoul clears its
+player and master links without deleting or archiving its history.
+
 ### Boons
 
 A relationship ledger for favors and debts.

@@ -90,7 +90,7 @@ export const membershipService = {
       updateDemoState("chronicles", (value) => ({
         ...value,
         membership: { ...value.membership, status: "revoked", primaryCharacterId: null, updatedAt: new Date().toISOString() },
-        characters: value.characters.map((character) => character.profileId === userId ? { ...character, profileId: null } : character),
+        characters: value.characters.map((character) => character.profileId === userId ? { ...character, profileId: null, ghoulMasterCharacterId: null } : character),
       }));
       return;
     }
@@ -107,7 +107,7 @@ export const membershipService = {
         ...value,
         membership: { ...value.membership, role, primaryCharacterId: role === "player" ? characterId ?? value.membership.primaryCharacterId : null, updatedAt: new Date().toISOString() },
         characters: value.characters.map((character) => role !== "player" && character.profileId === userId
-          ? { ...character, profileId: null }
+          ? { ...character, profileId: null, ghoulMasterCharacterId: null }
           : character.id === characterId ? { ...character, profileId: userId } : character),
       }));
       return;
@@ -172,6 +172,13 @@ function saveDemoInvitation(chronicleId: string, email: string, role: Membership
   const current = getDemoState();
   const existing = current.invitations.find((invitation) => invitation.chronicleId === chronicleId && invitation.email === email && invitation.status === "pending");
   if (resend && !existing) throw new Error("The invitation is no longer pending. Refresh and try again.");
+  if (!resend && role === "player") {
+    const character = current.characters.find((candidate) => candidate.id === characterId && candidate.chronicleId === chronicleId);
+    const reserved = current.invitations.some((invitation) => invitation.chronicleId === chronicleId && invitation.characterId === characterId && invitation.status === "pending");
+    if (!character || character.characterKind !== "player_character" || character.visibility !== "shared" || character.archivedAt || character.profileId || reserved) {
+      throw new DataError({ code: "conflict", message: "The selected character is no longer available.", userMessage: "The selected character is no longer available.", status: 409 });
+    }
+  }
   const now = new Date().toISOString();
   const invitation: Invitation = existing
     ? { ...existing, lastSentAt: now }

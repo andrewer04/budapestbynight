@@ -19,10 +19,11 @@ describe("character-backed invitations", () => {
     const user = userEvent.setup();
     const membershipActions = actions();
     const [available, owned, reserved] = seedData.characters;
+    const ghoul = { ...reserved!, id: "ghoul-1", characterName: "Available Ghoul", characterKind: "ghoul" as const };
     render(<AdminMembershipPage
       memberships={[]}
       invitations={[{ id: "invite-1", chronicleId: "chronicle", email: "reserved@example.test", role: "player", characterId: reserved!.id, status: "pending", lastSentAt: new Date().toISOString(), createdAt: new Date().toISOString() }]}
-      characters={[available!, { ...owned!, profileId: "profile-1" }, reserved!]}
+      characters={[available!, { ...owned!, profileId: "profile-1" }, reserved!, ghoul]}
       actions={membershipActions}
       loading={false}
       currentProfileId="admin"
@@ -33,6 +34,7 @@ describe("character-backed invitations", () => {
     expect(within(character).getByRole("option", { name: available!.characterName })).toBeInTheDocument();
     expect(within(character).queryByRole("option", { name: owned!.characterName })).not.toBeInTheDocument();
     expect(within(character).queryByRole("option", { name: reserved!.characterName })).not.toBeInTheDocument();
+    expect(within(character).queryByRole("option", { name: ghoul.characterName })).not.toBeInTheDocument();
 
     await user.type(screen.getByRole("textbox", { name: "Email address" }), "player@example.test");
     await user.selectOptions(character, available!.id);

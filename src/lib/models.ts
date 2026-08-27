@@ -1,4 +1,4 @@
-import type { ContentVisibilityType, MembershipRole, MembershipStatusType, Tables } from "./database.types";
+import type { CharacterKindType, ContentVisibilityType, MembershipRole, MembershipStatusType, Tables } from "./database.types";
 
 export interface VersionStamp {
   updatedAt: string;
@@ -129,6 +129,8 @@ export interface SubjectRecord {
 export interface CharacterRecord extends ContentMetadata {
   subjectId: string;
   profileId: string | null;
+  characterKind: CharacterKindType;
+  ghoulMasterCharacterId: string | null;
   name: string;
   clan: string;
   concept: string;
