@@ -21,9 +21,9 @@ export function useMemberships() {
   }, [activeChronicle?.id, canManageMembership]);
   const resource = useAsyncResource<MembershipData>(load, EMPTY, [load], "chronicles");
   const requireChronicle = useCallback(() => { if (!activeChronicle) throw new Error("Choose a chronicle first."); return activeChronicle.id; }, [activeChronicle?.id]);
-  const invite = useCallback(async (email: string, role: MembershipRole = "player") => { const value = await membershipService.invite(requireChronicle(), email, role); await resource.retry(); return value; }, [requireChronicle, resource.retry]);
+  const invite = useCallback(async (email: string, role: MembershipRole = "player", characterId: string | null = null) => { const value = await membershipService.invite(requireChronicle(), email, role, characterId); await resource.retry(); return value; }, [requireChronicle, resource.retry]);
   const resend = useCallback(async (email: string, role: MembershipRole = "player") => { const value = await membershipService.resend(requireChronicle(), email, role); await resource.retry(); return value; }, [requireChronicle, resource.retry]);
   const revoke = useCallback(async (userId: string) => { await membershipService.revoke(requireChronicle(), userId); await resource.retry(); }, [requireChronicle, resource.retry]);
-  const setRole = useCallback(async (userId: string, role: MembershipRole) => { await membershipService.setRole(requireChronicle(), userId, role); await resource.retry(); }, [requireChronicle, resource.retry]);
+  const setRole = useCallback(async (userId: string, role: MembershipRole, characterId: string | null = null) => { await membershipService.setRole(requireChronicle(), userId, role, characterId); await resource.retry(); }, [requireChronicle, resource.retry]);
   return { ...resource, members: resource.data.members, invitations: resource.data.invitations, invite, resend, revoke, setRole };
 }

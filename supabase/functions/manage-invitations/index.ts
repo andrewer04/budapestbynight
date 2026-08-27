@@ -13,6 +13,7 @@ interface RequestBody {
   chronicleId?: string;
   email?: string;
   role?: AppRole;
+  characterId?: string | null;
   userId?: string;
 }
 
@@ -208,17 +209,17 @@ Deno.serve(async (request: Request): Promise<Response> => {
   if (body.action === "invite" || body.action === "resend") {
     const email = normalizeEmail(body.email);
     let role = body.role ?? "player";
+    let characterId = body.characterId ?? null;
     if (!email) {
       return fail(request, 400, "invalid_email", "A valid email address is required.");
     }
     if (!isAppRole(role)) {
       return fail(request, 400, "invalid_role", "Unknown membership role.");
     }
-
     if (body.action === "resend") {
       const { data: pending, error: pendingError } = await adminClient
         .from("chronicle_invitations")
-        .select("id, email, role")
+        .select("id, email, role, character_id")
         .eq("chronicle_id", body.chronicleId)
         .eq("status", "pending")
         .eq("email", email)
@@ -233,6 +234,11 @@ Deno.serve(async (request: Request): Promise<Response> => {
       if (body.role === undefined && isAppRole(pending.role)) {
         role = pending.role;
       }
+      characterId = pending.character_id as string | null;
+    }
+
+    if ((role === "player" && !isUuid(characterId)) || (role !== "player" && characterId !== null)) {
+      return fail(request, 400, "invalid_character", "Player invitations require one character; staff invitations cannot select one.");
     }
 
     // Commit the administrator-approved invitation before asking Auth to send
@@ -245,13 +251,21 @@ Deno.serve(async (request: Request): Promise<Response> => {
         p_actor_id: caller.id,
         p_email: email,
         p_role: role,
+        p_character_id: characterId,
       })
       .single();
     if (reservationError || !reservedInvitation) {
       console.error("Invitation reservation failed", reservationError);
+      if (reservationError?.code === "23514" || reservationError?.code === "23505") {
+        return fail(request, 409, "character_unavailable", "The selected character is no longer available.");
+      }
+      if (reservationError?.code === "22023") {
+        return fail(request, 400, "invalid_invitation", "The invitation details are invalid.");
+      }
       return fail(request, 500, "invitation_reservation_failed", "The invitation could not be prepared.");
     }
     if (isAppRole(reservedInvitation.role)) role = reservedInvitation.role;
+    characterId = reservedInvitation.character_id as string | null;
 
     const { data: reservedRecipient, error: recipientError } = await adminClient
       .from("chronicle_invitations")
@@ -286,6 +300,7 @@ Deno.serve(async (request: Request): Promise<Response> => {
         data: {
           chronicle_id: body.chronicleId,
           chronicle_role: role,
+          character_id: characterId,
           invited_by: caller.id,
         },
       });
@@ -311,6 +326,7 @@ Deno.serve(async (request: Request): Promise<Response> => {
         chronicleId: reservedInvitation.chronicle_id,
         email: reservedInvitation.email,
         role: reservedInvitation.role,
+        characterId: reservedInvitation.character_id,
         status: reservedInvitation.status,
         lastSentAt: reservedInvitation.last_sent_at,
         createdAt: reservedInvitation.created_at,
@@ -327,6 +343,7 @@ Deno.serve(async (request: Request): Promise<Response> => {
         p_invited_user_id: invitedUserId,
         p_email: email,
         p_role: role,
+        p_character_id: characterId,
       })
       .single();
     if (invitationWriteError || !savedInvitation) {
@@ -339,6 +356,7 @@ Deno.serve(async (request: Request): Promise<Response> => {
         chronicleId: reservedInvitation.chronicle_id,
         email: reservedInvitation.email,
         role: reservedInvitation.role,
+        characterId: reservedInvitation.character_id,
         status: reservedInvitation.status,
         lastSentAt: reservedInvitation.last_sent_at,
         createdAt: reservedInvitation.created_at,
@@ -350,6 +368,7 @@ Deno.serve(async (request: Request): Promise<Response> => {
       chronicleId: savedInvitation.chronicle_id,
       email: savedInvitation.email,
       role: savedInvitation.role,
+      characterId: savedInvitation.character_id,
       status: savedInvitation.status,
       lastSentAt: savedInvitation.last_sent_at,
       createdAt: savedInvitation.created_at,
@@ -363,6 +382,9 @@ Deno.serve(async (request: Request): Promise<Response> => {
   if (body.action === "set_role" && !isAppRole(body.role)) {
     return fail(request, 400, "invalid_role", "A valid role is required.");
   }
+  if (body.action === "set_role" && body.characterId !== undefined && body.characterId !== null && !isUuid(body.characterId)) {
+    return fail(request, 400, "invalid_character", "characterId must be a UUID when provided.");
+  }
 
   // The database locks the chronicle, rechecks the actor, counts only accepted
   // active administrators, and mutates membership + invitation in one transaction.
@@ -372,6 +394,7 @@ Deno.serve(async (request: Request): Promise<Response> => {
     p_target_user_id: body.userId,
     p_action: body.action,
     p_role: body.action === "set_role" ? body.role : null,
+    p_character_id: body.action === "set_role" ? body.characterId ?? null : null,
   });
   if (mutationError) {
     console.error("Atomic membership mutation failed", mutationError);
@@ -387,6 +410,12 @@ Deno.serve(async (request: Request): Promise<Response> => {
     }
     if (mutationError.code === "23514" && message.includes("own membership")) {
       return fail(request, 409, "self_revoke", "Administrators cannot revoke their own membership.");
+    }
+    if (mutationError.code === "23514" && message.includes("character")) {
+      return fail(request, 409, "character_unavailable", "The selected character is no longer available.");
+    }
+    if (mutationError.code === "22023" && message.includes("character")) {
+      return fail(request, 400, "invalid_character", "Changing to Player requires an available character.");
     }
     return fail(request, 500, "membership_update_failed", "Membership could not be updated.");
   }

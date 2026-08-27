@@ -39,6 +39,7 @@ const access: ChronicleAccess = {
     profileId: "member-a",
     role: "player",
     status: "active",
+    primaryCharacterId: "character-a",
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
     chronicle: {

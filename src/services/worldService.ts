@@ -70,8 +70,6 @@ export type RulePatch = Partial<Omit<RuleInput, "chronicleId" | "createdBy">>;
 
 export interface CharacterInput extends BaseWorldInput {
   subjectId?: string;
-  playerProfileId?: string | null;
-  playerName: string;
   characterName: string;
   clan?: string | null;
   description?: string;
@@ -398,8 +396,6 @@ function normalizeCharacterInput(input: CharacterInput): TablesInsert<"character
     chronicle_id: input.chronicleId,
     created_by: input.createdBy,
     subject_id: input.subjectId ?? crypto.randomUUID(),
-    player_profile_id: input.playerProfileId ?? null,
-    player_name: requireText(input.playerName, "Player name", 120),
     character_name: requireText(input.characterName, "Character name", 120),
     clan: optionalText(input.clan, 120),
     description_markdown: input.description?.trim() ?? "",
@@ -413,8 +409,6 @@ function normalizeCharacterInput(input: CharacterInput): TablesInsert<"character
 
 function normalizeCharacterPatch(patch: CharacterPatch): TablesUpdate<"characters"> {
   const values: TablesUpdate<"characters"> = {};
-  if (patch.playerProfileId !== undefined) values.player_profile_id = patch.playerProfileId;
-  if (patch.playerName !== undefined) values.player_name = requireText(patch.playerName, "Player name", 120);
   if (patch.characterName !== undefined) values.character_name = requireText(patch.characterName, "Character name", 120);
   if (patch.clan !== undefined) values.clan = optionalText(patch.clan, 120);
   if (patch.description !== undefined) values.description_markdown = patch.description.trim();
@@ -478,7 +472,7 @@ function mapCharacter(row: Tables<"characters">, subjects: SubjectRecord[]): Cha
     name: subjects.find((subject) => subject.id === row.subject_id)?.name ?? row.character_name,
     clan: row.clan ?? "", concept: row.clan ?? "", description: row.description_markdown,
     background: row.background_markdown, knownConnections: row.known_connections_markdown,
-    imagePath: null, playerName: row.player_name, npcIds: [], locationIds: [], questIds: [], sessionIds: [],
+    imagePath: null, npcIds: [], locationIds: [], questIds: [], sessionIds: [],
   };
 }
 
@@ -572,8 +566,8 @@ function updateDemoRule(id: string, patch: RulePatch, expected: VersionStamp): H
 
 function mapDemoCharacter(id: string, subjectId: string, values: TablesInsert<"characters">, now: string): CharacterRecord {
   return {
-    id, subjectId, chronicleId: values.chronicle_id, profileId: values.player_profile_id ?? null,
-    name: values.character_name, playerName: values.player_name, clan: values.clan ?? "", concept: values.clan ?? "",
+    id, subjectId, chronicleId: values.chronicle_id, profileId: null,
+    name: values.character_name, clan: values.clan ?? "", concept: values.clan ?? "",
     description: values.description_markdown ?? "", background: values.background_markdown ?? "", knownConnections: values.known_connections_markdown ?? "",
     imagePath: null, npcIds: [], locationIds: [], questIds: [], sessionIds: [], createdBy: values.created_by ?? null,
     createdAt: now, updatedAt: now, revision: 1, archivedAt: null, visibility: values.visibility ?? "shared", ownerId: values.owner_id ?? null, revealAt: values.reveal_at ?? null,
@@ -586,8 +580,6 @@ function updateDemoCharacter(id: string, patch: CharacterPatch, expected: Versio
   const values = normalizeCharacterPatch(patch);
   const next = nextVersion({
     ...record,
-    profileId: values.player_profile_id === undefined ? record.profileId : values.player_profile_id,
-    playerName: values.player_name ?? record.playerName,
     name: values.character_name ?? record.name,
     clan: values.clan ?? record.clan,
     concept: values.clan ?? record.concept,

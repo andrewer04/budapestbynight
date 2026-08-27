@@ -12,20 +12,19 @@ import {
 describe("validation utilities", () => {
   it("normalizes valid onboarding fields", () => {
     expect(
-      validateOnboarding({ displayName: "  Réka   Varga ", characterName: " Ilona Székely " }),
+      validateOnboarding({ displayName: "  Réka   Varga " }),
     ).toEqual({
       ok: true,
-      value: { displayName: "Réka Varga", characterName: "Ilona Székely" },
+      value: { displayName: "Réka Varga" },
       issues: [],
     });
   });
 
   it("reports field-specific required errors", () => {
-    const result = validateOnboarding({ displayName: " ", characterName: null });
+    const result = validateOnboarding({ displayName: " " });
 
     expect(result.ok).toBe(false);
     expect(getFieldIssue(result, "displayName")?.code).toBe("required");
-    expect(getFieldIssue(result, "characterName")?.code).toBe("required");
   });
 
   it("normalizes note markdown and removes duplicate or blank tags", () => {

@@ -78,7 +78,6 @@ async function completeOnboarding(
     }
     await auth.completeOnboarding({
       displayName: values.displayName,
-      characterName: values.characterName,
       avatarPath: avatar?.storagePath ?? null,
     }, expectedUserId);
   } catch (error) {
@@ -137,14 +136,13 @@ function Portal() {
   if (portal.error) return <ErrorState message={portal.error} onRetry={() => void portal.retry()} />;
   if (!auth.profile || !chronicle.activeChronicle || !chronicle.role) return <LoadingState />;
   const profile = auth.profile;
-  const profileCharacters = portal.state.characters.filter((character) => character.profileId === profile.id);
-  const currentCharacterSubjectId = profileCharacters.find((character) => !character.archivedAt)?.subjectId
-    ?? profileCharacters[0]?.subjectId;
+  const primaryCharacter = portal.state.characters.find((character) => character.id === chronicle.membership?.primaryCharacterId);
+  const currentCharacterSubjectId = primaryCharacter?.subjectId;
 
   return (
     <Layout
       onOpenSearch={() => setSearchOpen(true)}
-      profile={{ displayName: auth.profile.displayName, characterName: auth.profile.characterName, avatarUrl }}
+      profile={{ displayName: auth.profile.displayName, characterName: primaryCharacter?.characterName, avatarUrl }}
       chronicleName={chronicle.activeChronicle.name}
       role={chronicle.role}
       canManageMembership={chronicle.permissions.canManageMembership}
@@ -164,7 +162,7 @@ function Portal() {
         <Route path="/world/npcs/:npcId" element={<WorldPage state={portal.state} actions={portal.worldActions} canEdit={chronicle.permissions.canEditShared} />} />
         <Route path="/world/locations/:locationId" element={<WorldPage state={portal.state} actions={portal.worldActions} canEdit={chronicle.permissions.canEditShared} />} />
         <Route path="/admin/members" element={chronicle.permissions.canManageMembership
-          ? <AdminMembershipPage memberships={portal.memberships.members} invitations={portal.memberships.invitations} actions={membershipActions} loading={portal.memberships.loading} error={portal.memberships.error} currentProfileId={auth.profile.id} />
+          ? <AdminMembershipPage memberships={portal.memberships.members} invitations={portal.memberships.invitations} characters={portal.state.characters} actions={membershipActions} loading={portal.memberships.loading} error={portal.memberships.error} currentProfileId={auth.profile.id} />
           : <div className="page"><PermissionDenied message="Only chronicle administrators can manage invitations and membership." /></div>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

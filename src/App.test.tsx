@@ -12,7 +12,6 @@ const mocks = vi.hoisted(() => ({
     profile: {
       id: "profile-dora",
       displayName: "Dóra Kiss",
-      characterName: "Noémi",
       avatarPath: null,
       onboardingCompleted: true,
       createdAt: "2026-08-25T00:00:00.000Z",

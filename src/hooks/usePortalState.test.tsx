@@ -6,7 +6,7 @@ import { ChronicleProvider } from "../context/ChronicleContext";
 import { useChronicleContext } from "../context/ChronicleContext";
 import { StaleWriteError } from "../lib/errors";
 import { chronicleService } from "../services/chronicleService";
-import { DEMO_CHRONICLE_ID, DEMO_USER_ID, getDemoState, resetDemoState, updateDemoState } from "../services/demoStore";
+import { DEMO_CHRONICLE_ID, getDemoState, resetDemoState, updateDemoState } from "../services/demoStore";
 import { sessionService } from "../services/sessionService";
 import type { Session } from "../types";
 import { usePortalState } from "./usePortalState";
@@ -21,7 +21,7 @@ async function renderReadyPortal() {
     expect(rendered.result.current.state.chronicle.id).toBe(DEMO_CHRONICLE_ID);
     expect(rendered.result.current.loading).toBe(false);
     expect(rendered.result.current.state.sessions.length).toBeGreaterThan(0);
-    expect(rendered.result.current.state.characters.some((character) => character.profileId === DEMO_USER_ID && character.subjectId)).toBe(true);
+    expect(rendered.result.current.state.characters.some((character) => character.subjectId)).toBe(true);
   });
   return rendered;
 }

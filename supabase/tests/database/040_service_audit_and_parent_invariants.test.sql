@@ -21,6 +21,18 @@ insert into public.memberships (chronicle_id, user_id, role, status, joined_at) 
   ('d1000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000004', 'player', 'active', now()),
   ('d1000000-0000-4000-8000-000000000002', 'd0000000-0000-4000-8000-000000000005', 'administrator', 'active', now());
 
+insert into public.characters (id, chronicle_id, character_name, player_profile_id) values
+  ('d2200000-0000-4000-8000-000000000002', 'd1000000-0000-4000-8000-000000000001', 'Later sign-in character', null),
+  ('d2200000-0000-4000-8000-000000000003', 'd1000000-0000-4000-8000-000000000001', 'Already signed-in character', null),
+  ('d2200000-0000-4000-8000-000000000004', 'd1000000-0000-4000-8000-000000000001', 'Peer character', 'd0000000-0000-4000-8000-000000000004'),
+  ('d2200000-0000-4000-8000-000000000006', 'd1000000-0000-4000-8000-000000000001', 'Delivery recovery character', null),
+  ('d2200000-0000-4000-8000-000000000007', 'd1000000-0000-4000-8000-000000000001', 'Existing recipient character', null);
+
+update public.memberships
+set primary_character_id = 'd2200000-0000-4000-8000-000000000004'
+where chronicle_id = 'd1000000-0000-4000-8000-000000000001'
+  and user_id = 'd0000000-0000-4000-8000-000000000004';
+
 insert into public.private_notes (
   id, chronicle_id, title, owner_id, created_by
 ) values (
@@ -45,25 +57,25 @@ insert into public.sessions (
 select plan(85);
 
 select ok(
-  not pg_catalog.has_function_privilege('authenticated', 'public.reserve_chronicle_invitation(uuid,uuid,text,public.app_role)', 'execute'),
+  not pg_catalog.has_function_privilege('authenticated', 'public.reserve_chronicle_invitation(uuid,uuid,text,public.app_role,uuid)', 'execute'),
   'browser cannot reserve invitations'
 );
 select ok(
-  pg_catalog.has_function_privilege('service_role', 'public.reserve_chronicle_invitation(uuid,uuid,text,public.app_role)', 'execute'),
+  pg_catalog.has_function_privilege('service_role', 'public.reserve_chronicle_invitation(uuid,uuid,text,public.app_role,uuid)', 'execute'),
   'service role can reserve invitations before email delivery'
 );
 
 select ok(
-  not pg_catalog.has_function_privilege('authenticated', 'public.prepare_chronicle_invitation(uuid,uuid,uuid,text,public.app_role)', 'execute'),
+  not pg_catalog.has_function_privilege('authenticated', 'public.prepare_chronicle_invitation(uuid,uuid,uuid,text,public.app_role,uuid)', 'execute'),
   'browser cannot execute invitation preparation'
 );
 select ok(
-  pg_catalog.has_function_privilege('service_role', 'public.prepare_chronicle_invitation(uuid,uuid,uuid,text,public.app_role)', 'execute'),
+  pg_catalog.has_function_privilege('service_role', 'public.prepare_chronicle_invitation(uuid,uuid,uuid,text,public.app_role,uuid)', 'execute'),
   'service role can execute invitation preparation'
 );
 select ok(
-  position('AUTH.USERS' in upper(pg_catalog.pg_get_functiondef('public.prepare_chronicle_invitation(uuid,uuid,uuid,text,public.app_role)'::regprocedure))) > 0
-  and position('FOR UPDATE' in upper(pg_catalog.pg_get_functiondef('public.prepare_chronicle_invitation(uuid,uuid,uuid,text,public.app_role)'::regprocedure))) > 0,
+  position('AUTH.USERS' in upper(pg_catalog.pg_get_functiondef('public.prepare_chronicle_invitation(uuid,uuid,uuid,text,public.app_role,uuid)'::regprocedure))) > 0
+  and position('FOR UPDATE' in upper(pg_catalog.pg_get_functiondef('public.prepare_chronicle_invitation(uuid,uuid,uuid,text,public.app_role,uuid)'::regprocedure))) > 0,
   'invitation preparation locks and reconciles the Auth user in its transaction'
 );
 select ok(
@@ -107,7 +119,8 @@ select lives_ok(
     'd0000000-0000-4000-8000-000000000001',
     'd0000000-0000-4000-8000-000000000002',
     'set_role',
-    'player'
+    'player',
+    'd2200000-0000-4000-8000-000000000002'
   ) $$,
   'pending membership role changes use the atomic membership boundary'
 );
@@ -135,7 +148,8 @@ select lives_ok(
     'd0000000-0000-4000-8000-000000000001',
     'd0000000-0000-4000-8000-000000000003',
     'invariant-already@example.invalid',
-    'player'
+    'player',
+    'd2200000-0000-4000-8000-000000000003'
   ) $$,
   'preparation reconciles a recipient who signed in before application rows existed'
 );
@@ -166,7 +180,8 @@ select throws_ok(
     'd0000000-0000-4000-8000-000000000005',
     'd0000000-0000-4000-8000-000000000002',
     'invariant-later@example.invalid',
-    'player'
+    'player',
+    'd2200000-0000-4000-8000-000000000006'
   ) $$,
   '42501', null, 'invitation preparation revalidates the active administrator actor'
 );
@@ -185,7 +200,8 @@ select lives_ok(
     'd1000000-0000-4000-8000-000000000001',
     'd0000000-0000-4000-8000-000000000001',
     'delivery-recovery@example.invalid',
-    'player'
+    'player',
+    'd2200000-0000-4000-8000-000000000006'
   ) $$,
   'invitation is reserved before the Auth identity or email exists'
 );
@@ -271,7 +287,8 @@ select lives_ok(
     'd1000000-0000-4000-8000-000000000001',
     'd0000000-0000-4000-8000-000000000001',
     'existing-recipient@example.invalid',
-    'player'
+    'player',
+    'd2200000-0000-4000-8000-000000000007'
   ) $$,
   'reserving an existing signed-in identity restores access immediately'
 );
@@ -293,37 +310,34 @@ select set_config('request.jwt.claim.sub', 'd0000000-0000-4000-8000-000000000002
 
 select throws_ok(
   $$ insert into public.characters (
-    id, chronicle_id, subject_id, player_profile_id, player_name, character_name
+    id, chronicle_id, subject_id, player_profile_id, character_name
   ) values (
     'd2000000-0000-4000-8000-000000000099',
     'd1000000-0000-4000-8000-000000000001',
     'd2100000-0000-4000-8000-000000000099',
     'd0000000-0000-4000-8000-000000000004',
-    'Spoofed peer',
     'Identity Squat'
   ) $$,
   '42501', null, 'browser cannot bind a new character to a co-member profile'
 );
 select lives_ok(
   $$ insert into public.characters (
-    id, chronicle_id, subject_id, player_profile_id, player_name, character_name
+    id, chronicle_id, subject_id, character_name
   ) values (
     'd2000000-0000-4000-8000-000000000001',
     'd1000000-0000-4000-8000-000000000001',
     'd2100000-0000-4000-8000-000000000001',
-    null,
-    'Unbound',
     'Claimable Character'
   ) $$,
   'member may create an unbound character'
 );
-select lives_ok(
+select throws_ok(
   $$ update public.characters
      set player_profile_id = 'd0000000-0000-4000-8000-000000000002'
      where id = 'd2000000-0000-4000-8000-000000000001' $$,
-  'member may self-claim an unbound character'
+  '42501', null, 'browser cannot self-claim an unbound character'
 );
-select is((select player_profile_id from public.characters where id = 'd2000000-0000-4000-8000-000000000001'), 'd0000000-0000-4000-8000-000000000002'::uuid, 'self-claim persists caller identity');
+select is((select player_profile_id from public.characters where id = 'd2000000-0000-4000-8000-000000000001'), null::uuid, 'failed self-claim leaves character unassigned');
 select throws_ok(
   $$ update public.characters set player_profile_id = null where id = 'd2000000-0000-4000-8000-000000000001' $$,
   '42501', null, 'browser cannot clear an existing character binding'
@@ -342,18 +356,17 @@ select set_config('request.jwt.claims', '{}', true);
 select set_config('request.jwt.claim.sub', '', true);
 select lives_ok(
   $$ insert into public.characters (
-    id, chronicle_id, subject_id, player_profile_id, player_name, character_name
+    id, chronicle_id, subject_id, player_profile_id, character_name
   ) values (
     'd2000000-0000-4000-8000-000000000002',
     'd1000000-0000-4000-8000-000000000001',
     'd2100000-0000-4000-8000-000000000002',
     'd0000000-0000-4000-8000-000000000004',
-    'Provisioned peer',
     'Trusted Provisioning'
   ) $$,
   'trusted database session may provision another active member'
 );
-select is((select count(*)::integer from public.characters where player_profile_id = 'd0000000-0000-4000-8000-000000000004'), 1, 'trusted provisioning produces one authoritative association');
+select is((select count(*)::integer from public.characters where player_profile_id = 'd0000000-0000-4000-8000-000000000004'), 2, 'trusted provisioning may add another authoritative character association');
 
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"d0000000-0000-4000-8000-000000000002","role":"authenticated"}', true);

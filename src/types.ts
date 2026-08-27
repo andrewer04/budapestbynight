@@ -145,7 +145,7 @@ export interface Character extends ContentMetadata {
   subjectId?: string;
   profileId?: string;
   characterName: string;
-  playerName: string;
+  playerDisplayName?: string;
   archetype: string;
   description: string;
   background?: string;

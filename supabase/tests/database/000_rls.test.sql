@@ -18,12 +18,17 @@ insert into public.chronicles (id, slug, name) values
   ('e0000000-0000-4000-8000-000000000001', 'rls-chronicle-a', 'RLS Chronicle A'),
   ('e0000000-0000-4000-8000-000000000002', 'rls-chronicle-b', 'RLS Chronicle B');
 
-insert into public.memberships (chronicle_id, user_id, role, status, joined_at) values
-  ('e0000000-0000-4000-8000-000000000001', 'f0000000-0000-4000-8000-000000000001', 'player', 'active', now()),
-  ('e0000000-0000-4000-8000-000000000001', 'f0000000-0000-4000-8000-000000000002', 'player', 'active', now()),
-  ('e0000000-0000-4000-8000-000000000002', 'f0000000-0000-4000-8000-000000000003', 'player', 'active', now()),
-  ('e0000000-0000-4000-8000-000000000001', 'f0000000-0000-4000-8000-000000000004', 'administrator', 'active', now()),
-  ('e0000000-0000-4000-8000-000000000001', 'f0000000-0000-4000-8000-000000000005', 'storyteller', 'active', now());
+insert into public.characters (id, chronicle_id, character_name) values
+  ('e7000000-0000-4000-8000-000000000001', 'e0000000-0000-4000-8000-000000000001', 'Owner A character'),
+  ('e7000000-0000-4000-8000-000000000002', 'e0000000-0000-4000-8000-000000000001', 'Member B character'),
+  ('e7000000-0000-4000-8000-000000000003', 'e0000000-0000-4000-8000-000000000002', 'Outsider character');
+
+insert into public.memberships (chronicle_id, user_id, role, status, primary_character_id, joined_at) values
+  ('e0000000-0000-4000-8000-000000000001', 'f0000000-0000-4000-8000-000000000001', 'player', 'active', 'e7000000-0000-4000-8000-000000000001', now()),
+  ('e0000000-0000-4000-8000-000000000001', 'f0000000-0000-4000-8000-000000000002', 'player', 'active', 'e7000000-0000-4000-8000-000000000002', now()),
+  ('e0000000-0000-4000-8000-000000000002', 'f0000000-0000-4000-8000-000000000003', 'player', 'active', 'e7000000-0000-4000-8000-000000000003', now()),
+  ('e0000000-0000-4000-8000-000000000001', 'f0000000-0000-4000-8000-000000000004', 'administrator', 'active', null, now()),
+  ('e0000000-0000-4000-8000-000000000001', 'f0000000-0000-4000-8000-000000000005', 'storyteller', 'active', null, now());
 
 insert into public.sessions (
   id, chronicle_id, session_number, title, session_date, summary_markdown,

@@ -36,7 +36,6 @@ function profile(id: string, onboardingCompleted = false): Profile {
   return {
     id,
     displayName: `Player ${id}`,
-    characterName: `Character ${id}`,
     avatarPath: null,
     onboardingCompleted,
     createdAt: "2026-08-25T00:00:00.000Z",
@@ -162,7 +161,7 @@ describe("AuthProvider snapshot ordering", () => {
     let onboardingPromise!: Promise<Profile>;
     act(() => {
       onboardingPromise = rendered.result.current.completeOnboarding(
-        { displayName: "Alice", characterName: "Nyx" },
+        { displayName: "Alice" },
         "user-a",
       );
     });
@@ -189,7 +188,7 @@ describe("AuthProvider snapshot ordering", () => {
     let onboardingPromise!: Promise<Profile>;
     act(() => {
       onboardingPromise = rendered.result.current.completeOnboarding(
-        { displayName: "Alice", characterName: "Nyx" },
+        { displayName: "Alice" },
         "user-a",
       );
     });
@@ -214,7 +213,7 @@ describe("AuthProvider snapshot ordering", () => {
     serviceMocks.getSnapshot.mockResolvedValueOnce(snapshot("user-b"));
     const rendered = renderHook(() => useAuth(), { wrapper });
     await waitFor(() => expect(rendered.result.current.user?.id).toBe("user-b"));
-    const input: OnboardingInput = { displayName: "Alice", characterName: "Nyx" };
+    const input: OnboardingInput = { displayName: "Alice" };
 
     await expect(rendered.result.current.completeOnboarding(input, "user-a"))
       .rejects.toMatchObject({ code: "permission_denied" });

@@ -185,7 +185,6 @@ export const seedData: ChronicleState = {
     {
       id: "ilona-szekely",
       characterName: "Ilona Székely",
-      playerName: "Réka Varga",
       archetype: "Ventrue · Reluctant courtier",
       description: "Polite enough to be underestimated; patient enough to make that expensive.",
       background: "Ilona navigates the court with impeccable manners and a precise memory for every favor exchanged.",
@@ -198,7 +197,6 @@ export const seedData: ChronicleState = {
     {
       id: "marton-fekete",
       characterName: "Márton Fekete",
-      playerName: "Áron Tóth",
       archetype: "Tremere · Disgraced researcher",
       description: "Catalogues every impossibility, particularly the ones the chantry denies.",
       npcIds: [],
@@ -210,7 +208,6 @@ export const seedData: ChronicleState = {
     {
       id: "eszter-nagy",
       characterName: "Eszter Nagy",
-      playerName: "Júlia Kiss",
       archetype: "Brujah · Night courier",
       description: "Knows the fastest route across Budapest and who controls every shortcut.",
       npcIds: ["miklos-varju"],

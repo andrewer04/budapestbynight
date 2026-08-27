@@ -17,6 +17,18 @@ function actions(): CoterieActions {
 }
 
 describe("Coterie boon editor", () => {
+  it("derives character ownership from the linked profile display name", () => {
+    const state: ChronicleState = {
+      ...seedData,
+      characters: seedData.characters.map((character, index) => index === 0
+        ? { ...character, profileId: "profile-a", playerDisplayName: "Dóra Kiss" }
+        : { ...character, profileId: undefined, playerDisplayName: undefined }),
+    };
+    render(<MemoryRouter initialEntries={["/coterie?tab=characters"]}><CoteriePage state={state} actions={actions()} /></MemoryRouter>);
+    expect(screen.getByText("Played by Dóra Kiss")).toBeInTheDocument();
+    expect(screen.getAllByText("Unassigned")).toHaveLength(2);
+  });
+
   it("preserves historical boon parties that are no longer in the visible world directory", async () => {
     const user = userEvent.setup();
     const state: ChronicleState = {

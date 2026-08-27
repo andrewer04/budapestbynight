@@ -35,7 +35,6 @@ create type public.activity_action as enum ('created', 'updated', 'archived', 'r
 create table public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   display_name text not null check (char_length(display_name) between 1 and 100),
-  character_name text check (character_name is null or char_length(character_name) between 1 and 100),
   avatar_path text,
   onboarding_completed boolean not null default false,
   created_at timestamptz not null default now(),
@@ -66,6 +65,7 @@ create table public.memberships (
   user_id uuid not null references public.profiles (id) on delete cascade,
   role public.app_role not null default 'player',
   status public.membership_status not null default 'invited',
+  primary_character_id uuid,
   invited_by uuid references public.profiles (id) on delete set null,
   joined_at timestamptz,
   revoked_at timestamptz,
@@ -84,6 +84,7 @@ create table public.chronicle_invitations (
   chronicle_id uuid not null references public.chronicles (id) on delete cascade,
   email text not null check (char_length(email) between 3 and 320 and position('@' in email) > 1),
   role public.app_role not null default 'player',
+  character_id uuid,
   status public.invitation_status not null default 'pending',
   invited_by uuid not null references public.profiles (id) on delete restrict,
   invited_user_id uuid references public.profiles (id) on delete set null,
@@ -96,12 +97,20 @@ create table public.chronicle_invitations (
     (status = 'pending' and accepted_at is null and revoked_at is null)
     or (status = 'accepted' and accepted_at is not null and revoked_at is null)
     or (status = 'revoked' and revoked_at is not null)
+  ),
+  check (
+    (role = 'player' and character_id is not null)
+    or (role <> 'player' and character_id is null)
   )
 );
 
 create unique index chronicle_invitations_pending_email_idx
   on public.chronicle_invitations (chronicle_id, lower(email))
   where status = 'pending';
+
+create unique index chronicle_invitations_pending_character_idx
+  on public.chronicle_invitations (chronicle_id, character_id)
+  where status = 'pending' and character_id is not null;
 
 create table public.subjects (
   id uuid primary key default gen_random_uuid(),
@@ -199,7 +208,6 @@ create table public.characters (
   chronicle_id uuid not null references public.chronicles (id) on delete cascade,
   subject_id uuid not null default gen_random_uuid(),
   player_profile_id uuid references public.profiles (id) on delete set null,
-  player_name text not null check (char_length(player_name) between 1 and 120),
   character_name text not null check (char_length(character_name) between 1 and 120),
   clan text,
   description_markdown text not null default '',
@@ -223,9 +231,19 @@ create table public.characters (
   )
 );
 
-create unique index characters_chronicle_player_idx
-  on public.characters (chronicle_id, player_profile_id)
-  where player_profile_id is not null and archived_at is null;
+alter table public.memberships
+  add constraint memberships_primary_character_fk
+  foreign key (chronicle_id, primary_character_id)
+  references public.characters (chronicle_id, id) on delete restrict;
+
+alter table public.chronicle_invitations
+  add constraint chronicle_invitations_character_fk
+  foreign key (chronicle_id, character_id)
+  references public.characters (chronicle_id, id) on delete restrict;
+
+create unique index memberships_primary_character_idx
+  on public.memberships (chronicle_id, primary_character_id)
+  where primary_character_id is not null and status in ('invited', 'active');
 
 create table public.npcs (
   id uuid primary key default gen_random_uuid(),

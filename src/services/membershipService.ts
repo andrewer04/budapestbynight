@@ -12,16 +12,17 @@ export interface Invitation {
   chronicleId: string;
   email: string;
   role: MembershipRole;
+  characterId: string | null;
   status: "pending" | "accepted" | "revoked";
   lastSentAt: string;
   createdAt: string;
 }
 
 type InvitationCommand =
-  | { action: "invite"; chronicleId: string; email: string; role: MembershipRole }
-  | { action: "resend"; chronicleId: string; email: string; role: MembershipRole }
+  | { action: "invite"; chronicleId: string; email: string; role: MembershipRole; characterId: string | null }
+  | { action: "resend"; chronicleId: string; email: string; role: MembershipRole; characterId: string | null }
   | { action: "revoke"; chronicleId: string; userId: string; role?: never }
-  | { action: "set_role"; chronicleId: string; userId: string; role: MembershipRole };
+  | { action: "set_role"; chronicleId: string; userId: string; role: MembershipRole; characterId: string | null };
 
 export const membershipService = {
   async list(chronicleId: string): Promise<Membership[]> {
@@ -55,28 +56,30 @@ export const membershipService = {
       chronicleId: row.chronicle_id,
       email: row.email,
       role: row.role,
+      characterId: row.character_id,
       status: row.status,
       lastSentAt: row.last_sent_at,
       createdAt: row.created_at,
     }));
   },
 
-  async invite(chronicleId: string, email: string, role: MembershipRole = "player"): Promise<Invitation> {
+  async invite(chronicleId: string, email: string, role: MembershipRole = "player", characterId: string | null = null): Promise<Invitation> {
     const normalizedEmail = normalizeEmail(email);
+    requireRoleCharacter(role, characterId);
     if (isDemoMode) {
       requireDemoAdministrator(chronicleId);
-      return saveDemoInvitation(chronicleId, normalizedEmail, role, false);
+      return saveDemoInvitation(chronicleId, normalizedEmail, role, characterId, false);
     }
-    return invokeInvitationCommand({ action: "invite", chronicleId, email: normalizedEmail, role });
+    return invokeInvitationCommand({ action: "invite", chronicleId, email: normalizedEmail, role, characterId });
   },
 
   async resend(chronicleId: string, email: string, role: MembershipRole = "player"): Promise<Invitation> {
     const normalizedEmail = normalizeEmail(email);
     if (isDemoMode) {
       requireDemoAdministrator(chronicleId);
-      return saveDemoInvitation(chronicleId, normalizedEmail, role, true);
+      return saveDemoInvitation(chronicleId, normalizedEmail, role, null, true);
     }
-    return invokeInvitationCommand({ action: "resend", chronicleId, email: normalizedEmail, role });
+    return invokeInvitationCommand({ action: "resend", chronicleId, email: normalizedEmail, role, characterId: null });
   },
 
   async revoke(chronicleId: string, userId: string): Promise<void> {
@@ -86,25 +89,30 @@ export const membershipService = {
       requireRemainingDemoAdministrator(current.membership, "revoked");
       updateDemoState("chronicles", (value) => ({
         ...value,
-        membership: { ...value.membership, status: "revoked", updatedAt: new Date().toISOString() },
+        membership: { ...value.membership, status: "revoked", primaryCharacterId: null, updatedAt: new Date().toISOString() },
+        characters: value.characters.map((character) => character.profileId === userId ? { ...character, profileId: null } : character),
       }));
       return;
     }
     await invokeInvitationCommand({ action: "revoke", chronicleId, userId });
   },
 
-  async setRole(chronicleId: string, userId: string, role: MembershipRole): Promise<void> {
+  async setRole(chronicleId: string, userId: string, role: MembershipRole, characterId: string | null = null): Promise<void> {
     if (isDemoMode) {
       const current = requireDemoAdministrator(chronicleId);
       if (current.membership.profileId !== userId) throw permissionDenied();
       requireRemainingDemoAdministrator(current.membership, "active", role);
+      if (current.membership.role !== "player" && role === "player") requireRoleCharacter(role, characterId);
       updateDemoState("chronicles", (value) => ({
         ...value,
-        membership: { ...value.membership, role, updatedAt: new Date().toISOString() },
+        membership: { ...value.membership, role, primaryCharacterId: role === "player" ? characterId ?? value.membership.primaryCharacterId : null, updatedAt: new Date().toISOString() },
+        characters: value.characters.map((character) => role !== "player" && character.profileId === userId
+          ? { ...character, profileId: null }
+          : character.id === characterId ? { ...character, profileId: userId } : character),
       }));
       return;
     }
-    await invokeInvitationCommand({ action: "set_role", chronicleId, userId, role });
+    await invokeInvitationCommand({ action: "set_role", chronicleId, userId, role, characterId });
   },
 };
 
@@ -119,6 +127,12 @@ function normalizeEmail(value: string): string {
   const email = requireText(value, "Email", 254).toLocaleLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw toDataError({ code: "23514", message: "Enter a valid email address." });
   return email;
+}
+
+function requireRoleCharacter(role: MembershipRole, characterId: string | null): void {
+  if ((role === "player" && !characterId) || (role !== "player" && characterId)) {
+    throw toDataError({ code: "23514", message: "Player invitations require a character; staff invitations cannot select one." });
+  }
 }
 
 function requireDemoAdministrator(chronicleId: string) {
@@ -154,14 +168,14 @@ function requireRemainingDemoAdministrator(
   }
 }
 
-function saveDemoInvitation(chronicleId: string, email: string, role: MembershipRole, resend: boolean): Invitation {
+function saveDemoInvitation(chronicleId: string, email: string, role: MembershipRole, characterId: string | null, resend: boolean): Invitation {
   const current = getDemoState();
   const existing = current.invitations.find((invitation) => invitation.chronicleId === chronicleId && invitation.email === email && invitation.status === "pending");
   if (resend && !existing) throw new Error("The invitation is no longer pending. Refresh and try again.");
   const now = new Date().toISOString();
   const invitation: Invitation = existing
-    ? { ...existing, role, lastSentAt: now }
-    : { id: newDemoId("invite"), chronicleId, email, role, status: "pending", lastSentAt: now, createdAt: now };
+    ? { ...existing, lastSentAt: now }
+    : { id: newDemoId("invite"), chronicleId, email, role, characterId, status: "pending", lastSentAt: now, createdAt: now };
 
   updateDemoState("chronicles", (state) => ({
     ...state,

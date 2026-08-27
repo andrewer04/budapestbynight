@@ -19,7 +19,6 @@ export interface ContentMetadata extends VersionStamp {
 export interface Profile {
   id: string;
   displayName: string;
-  characterName: string | null;
   avatarPath: string | null;
   onboardingCompleted: boolean;
   createdAt: string;
@@ -47,6 +46,7 @@ export interface Membership {
   profileId: string;
   role: MembershipRole;
   status: MembershipStatusType;
+  primaryCharacterId: string | null;
   createdAt: string;
   updatedAt: string;
   profile?: Profile;
@@ -136,7 +136,6 @@ export interface CharacterRecord extends ContentMetadata {
   background: string;
   knownConnections: string;
   imagePath: string | null;
-  playerName?: string;
   npcIds: string[];
   locationIds: string[];
   questIds: string[];

@@ -25,7 +25,6 @@ export interface AuthSnapshot {
 
 export interface OnboardingInput {
   displayName: string;
-  characterName: string;
   avatarPath?: string | null;
 }
 
@@ -108,7 +107,6 @@ export const authService = {
 
   async completeOnboarding(input: OnboardingInput, expectedUserId: string): Promise<Profile> {
     const displayName = requireText(input.displayName, "Display name", 100);
-    const characterName = requireText(input.characterName, "Character name", 100);
     const avatarPath = optionalText(input.avatarPath, 500);
 
     if (isDemoMode) {
@@ -121,7 +119,6 @@ export const authService = {
         profile: {
           ...current.profile,
           displayName,
-          characterName,
           avatarPath,
           onboardingCompleted: true,
           updatedAt: new Date().toISOString(),
@@ -140,7 +137,6 @@ export const authService = {
       .from("profiles")
       .update({
         display_name: displayName,
-        character_name: characterName,
         avatar_path: avatarPath,
         onboarding_completed: true,
       })
@@ -253,7 +249,6 @@ export function mapProfile(row: Tables<"profiles">): Profile {
   return {
     id: row.id,
     displayName: row.display_name,
-    characterName: row.character_name,
     avatarPath: row.avatar_path,
     onboardingCompleted: row.onboarding_completed,
     createdAt: row.created_at,

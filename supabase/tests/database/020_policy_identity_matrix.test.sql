@@ -26,13 +26,17 @@ insert into public.memberships (chronicle_id, user_id, role, status, joined_at) 
   ('b1000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000003', 'administrator', 'active', now()),
   ('b1000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000004', 'storyteller', 'active', now());
 
+insert into public.characters (id, chronicle_id, character_name)
+values ('b2500000-0000-4000-8000-000000000001', 'b1000000-0000-4000-8000-000000000001', 'Reserved matrix character');
+
 insert into public.chronicle_invitations (
-  id, chronicle_id, email, role, status, invited_by, invited_user_id
+  id, chronicle_id, email, role, character_id, status, invited_by, invited_user_id
 ) values (
   'b2000000-0000-4000-8000-000000000001',
   'b1000000-0000-4000-8000-000000000001',
   'matrix-pending@example.invalid',
   'player',
+  'b2500000-0000-4000-8000-000000000001',
   'pending',
   'b0000000-0000-4000-8000-000000000003',
   null
@@ -74,14 +78,12 @@ with identities as (
   from generate_series(1, 4) g
 )
 insert into public.characters (
-  id, chronicle_id, subject_id, player_profile_id, player_name,
-  character_name, created_by
+  id, chronicle_id, subject_id, player_profile_id, character_name, created_by
 )
 select ('b3200000-0000-4000-8000-' || lpad(g::text, 12, '0'))::uuid,
        'b1000000-0000-4000-8000-000000000001',
        ('b4100000-0000-4000-8000-' || lpad(g::text, 12, '0'))::uuid,
        user_id,
-       'Matrix player ' || g,
        'Matrix character ' || g,
        user_id
 from identities;

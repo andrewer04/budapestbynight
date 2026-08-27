@@ -544,7 +544,6 @@ grant select on public.memberships, public.chronicle_invitations, public.subject
 grant select, insert, update on
   public.sessions,
   public.quests,
-  public.characters,
   public.npcs,
   public.locations,
   public.inventory_items,
@@ -553,6 +552,33 @@ grant select, insert, update on
   public.private_notes,
   public.homebrew_rules
 to authenticated;
+grant select on public.characters to authenticated;
+grant insert (
+  id,
+  chronicle_id,
+  subject_id,
+  character_name,
+  clan,
+  description_markdown,
+  background_markdown,
+  known_connections_markdown,
+  visibility,
+  owner_id,
+  created_by,
+  reveal_at,
+  archived_at
+) on public.characters to authenticated;
+grant update (
+  character_name,
+  clan,
+  description_markdown,
+  background_markdown,
+  known_connections_markdown,
+  visibility,
+  owner_id,
+  reveal_at,
+  archived_at
+) on public.characters to authenticated;
 grant select, insert on public.attachments to authenticated;
 grant update (
   kind,
@@ -598,9 +624,9 @@ grant execute on function public.save_chronicle_aggregate(text, jsonb, jsonb, bi
 grant execute on function public.search_shared_content(uuid, text, integer, integer) to authenticated;
 grant execute on function public.search_private_content(uuid, text, integer, integer) to authenticated;
 grant execute on function public.text_array_to_search_text(text[]) to authenticated;
-grant execute on function public.manage_chronicle_membership(uuid, uuid, uuid, text, public.app_role) to service_role;
-grant execute on function public.reserve_chronicle_invitation(uuid, uuid, text, public.app_role) to service_role;
-grant execute on function public.prepare_chronicle_invitation(uuid, uuid, uuid, text, public.app_role) to service_role;
+grant execute on function public.manage_chronicle_membership(uuid, uuid, uuid, text, public.app_role, uuid) to service_role;
+grant execute on function public.reserve_chronicle_invitation(uuid, uuid, text, public.app_role, uuid) to service_role;
+grant execute on function public.prepare_chronicle_invitation(uuid, uuid, uuid, text, public.app_role, uuid) to service_role;
 grant execute on function public.bind_validated_storage_object(uuid, uuid) to service_role;
 grant execute on function public.reject_attachment_upload(uuid, uuid) to service_role;
 

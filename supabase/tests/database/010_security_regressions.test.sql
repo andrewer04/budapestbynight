@@ -29,11 +29,15 @@ insert into public.memberships (chronicle_id, user_id, role, status, joined_at) 
   ('a1000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000006', 'administrator', 'invited', null),
   ('a1000000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000008', 'player', 'invited', null);
 
+insert into public.characters (id, chronicle_id, character_name) values
+  ('a2500000-0000-4000-8000-000000000001', 'a1000000-0000-4000-8000-000000000001', 'Administrator demotion character'),
+  ('a2500000-0000-4000-8000-000000000002', 'a1000000-0000-4000-8000-000000000002', 'Accepting character');
+
 insert into public.chronicle_invitations (
-  id, chronicle_id, email, role, status, invited_by, invited_user_id
+  id, chronicle_id, email, role, character_id, status, invited_by, invited_user_id
 ) values
-  ('a2000000-0000-4000-8000-000000000001', 'a1000000-0000-4000-8000-000000000001', 'security-invited-admin@example.invalid', 'administrator', 'pending', 'a0000000-0000-4000-8000-000000000004', 'a0000000-0000-4000-8000-000000000006'),
-  ('a2000000-0000-4000-8000-000000000002', 'a1000000-0000-4000-8000-000000000002', 'security-accept@example.invalid', 'player', 'pending', 'a0000000-0000-4000-8000-000000000004', 'a0000000-0000-4000-8000-000000000008');
+  ('a2000000-0000-4000-8000-000000000001', 'a1000000-0000-4000-8000-000000000001', 'security-invited-admin@example.invalid', 'administrator', null, 'pending', 'a0000000-0000-4000-8000-000000000004', 'a0000000-0000-4000-8000-000000000006'),
+  ('a2000000-0000-4000-8000-000000000002', 'a1000000-0000-4000-8000-000000000002', 'security-accept@example.invalid', 'player', 'a2500000-0000-4000-8000-000000000002', 'pending', 'a0000000-0000-4000-8000-000000000004', 'a0000000-0000-4000-8000-000000000008');
 
 -- Simulate the magic-link acceptance transition.
 update auth.users
@@ -67,11 +71,11 @@ select ok(not exists (select 1 from pg_catalog.pg_policies where 'anon' = any(ro
 select ok(not exists (select 1 from pg_catalog.pg_policies where schemaname = 'storage' and tablename = 'objects' and cmd = 'INSERT' and policyname like 'bbn_storage_%'), 'authenticated has no direct Storage INSERT policy');
 select ok(not exists (select 1 from pg_catalog.pg_policies where schemaname = 'storage' and tablename = 'objects' and cmd = 'UPDATE' and policyname like 'bbn_storage_%'), 'authenticated has no direct Storage UPDATE policy');
 select ok(not exists (select 1 from pg_catalog.pg_policies where schemaname = 'storage' and tablename = 'objects' and cmd = 'DELETE' and policyname like 'bbn_storage_%'), 'authenticated has no direct Storage DELETE policy');
-select ok(not pg_catalog.has_function_privilege('authenticated', 'public.manage_chronicle_membership(uuid,uuid,uuid,text,public.app_role)', 'execute'), 'atomic membership mutation is not browser executable');
+select ok(not pg_catalog.has_function_privilege('authenticated', 'public.manage_chronicle_membership(uuid,uuid,uuid,text,public.app_role,uuid)', 'execute'), 'atomic membership mutation is not browser executable');
 select ok(not pg_catalog.has_function_privilege('authenticated', 'public.bind_validated_storage_object(uuid,uuid)', 'execute'), 'Storage owner binding is not browser executable');
-select ok(pg_catalog.has_function_privilege('service_role', 'public.manage_chronicle_membership(uuid,uuid,uuid,text,public.app_role)', 'execute'), 'service role may execute atomic membership mutation');
+select ok(pg_catalog.has_function_privilege('service_role', 'public.manage_chronicle_membership(uuid,uuid,uuid,text,public.app_role,uuid)', 'execute'), 'service role may execute atomic membership mutation');
 select ok(pg_catalog.has_function_privilege('service_role', 'public.bind_validated_storage_object(uuid,uuid)', 'execute'), 'service role may bind a validated Storage object');
-select ok(position('FOR UPDATE' in upper(pg_catalog.pg_get_functiondef('public.manage_chronicle_membership(uuid,uuid,uuid,text,public.app_role)'::regprocedure))) > 0, 'membership mutation takes a transaction-scoped row lock');
+select ok(position('FOR UPDATE' in upper(pg_catalog.pg_get_functiondef('public.manage_chronicle_membership(uuid,uuid,uuid,text,public.app_role,uuid)'::regprocedure))) > 0, 'membership mutation takes a transaction-scoped row lock');
 
 select throws_ok(
   $$ insert into public.memberships (chronicle_id, user_id, role, status) values ('a1000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000007', 'administrator', 'active') $$,
@@ -152,12 +156,12 @@ select lives_ok(
   'shared session numbering does not disclose a hidden row through uniqueness conflicts'
 );
 select throws_ok(
-  $$ insert into public.characters (chronicle_id, subject_id, player_profile_id, player_name, character_name) values ('a1000000-0000-4000-8000-000000000001', 'a4200000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000003', 'Cross-tenant player', 'Invalid character') $$,
-  '23514', null, 'character cannot reference a profile from another chronicle'
+  $$ insert into public.characters (chronicle_id, subject_id, player_profile_id, character_name) values ('a1000000-0000-4000-8000-000000000001', 'a4200000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000003', 'Invalid character') $$,
+  '42501', null, 'browser cannot bind a character to any profile'
 );
-select lives_ok(
-  $$ insert into public.characters (chronicle_id, subject_id, player_profile_id, player_name, character_name) values ('a1000000-0000-4000-8000-000000000001', 'a4200000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000001', 'Member A', 'Valid character') $$,
-  'character may reference the caller active profile in the same chronicle'
+select throws_ok(
+  $$ insert into public.characters (chronicle_id, subject_id, player_profile_id, character_name) values ('a1000000-0000-4000-8000-000000000001', 'a4200000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000001', 'Valid character') $$,
+  '42501', null, 'browser cannot self-bind a character'
 );
 select is((select count(*)::integer from public.subjects where id = 'a4100000-0000-4000-8000-000000000003'), 0, 'member cannot read a Storyteller-only subject');
 select throws_ok(
@@ -284,7 +288,7 @@ select is((select count(*)::integer from public.activity_events where entity_id 
 reset role;
 set local role service_role;
 select throws_ok(
-  $$ select * from public.manage_chronicle_membership('a1000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000004', 'a0000000-0000-4000-8000-000000000004', 'set_role', 'player') $$,
+  $$ select * from public.manage_chronicle_membership('a1000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000004', 'a0000000-0000-4000-8000-000000000004', 'set_role', 'player', 'a2500000-0000-4000-8000-000000000001') $$,
   '23514', null, 'invited administrator does not let the final accepted administrator demote themself'
 );
 reset role;
@@ -294,7 +298,7 @@ select lives_ok(
 );
 set local role service_role;
 select lives_ok(
-  $$ select * from public.manage_chronicle_membership('a1000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000004', 'a0000000-0000-4000-8000-000000000004', 'set_role', 'player') $$,
+  $$ select * from public.manage_chronicle_membership('a1000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000004', 'a0000000-0000-4000-8000-000000000004', 'set_role', 'player', 'a2500000-0000-4000-8000-000000000001') $$,
   'atomic mutation permits a demotion when another accepted administrator remains'
 );
 reset role;

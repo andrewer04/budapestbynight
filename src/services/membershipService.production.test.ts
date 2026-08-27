@@ -26,7 +26,7 @@ describe("membershipService function error mapping", () => {
     });
     supabaseMock.requireSupabase.mockReturnValue({ functions: { invoke } });
 
-    await expect(membershipService.invite(CHRONICLE_ID, "player@example.test", "player"))
+    await expect(membershipService.invite(CHRONICLE_ID, "player@example.test", "player", "22222222-2222-4222-8222-222222222222"))
       .rejects.toMatchObject({ code, status, retryable });
   });
 });

@@ -174,8 +174,8 @@ security definer
 set search_path = ''
 as $$
 begin
-  -- Any non-null association, including trusted provisioning, must resolve to
-  -- an active member in the same tenant. Unchanged associations are not
+  -- Any non-null association, including invitation provisioning, must resolve
+  -- to an invited or active member in the same tenant. Unchanged associations are not
   -- revalidated on ordinary edits so revocation does not freeze the character.
   if new.player_profile_id is not null
      and (
@@ -188,33 +188,11 @@ begin
        from public.memberships membership
        where membership.chronicle_id = new.chronicle_id
          and membership.user_id = new.player_profile_id
-         and membership.status = 'active'
+         and membership.status in ('invited', 'active')
      ) then
     raise exception using
       errcode = '23514',
-      message = 'character player profile must be an active member of the same chronicle';
-  end if;
-
-  -- Browser sessions may create an unbound character, bind themselves on
-  -- insert, or self-claim an existing unbound character. They cannot squat a
-  -- co-member's identity, clear a binding, or reassign it. Trusted service and
-  -- postgres sessions have no auth.uid() and may provision active members.
-  if auth.uid() is not null then
-    if tg_op = 'INSERT'
-       and new.player_profile_id is not null
-       and new.player_profile_id <> auth.uid() then
-      raise exception using
-        errcode = '42501',
-        message = 'members may associate only their own profile';
-    end if;
-
-    if tg_op = 'UPDATE'
-       and new.player_profile_id is distinct from old.player_profile_id
-       and not (old.player_profile_id is null and new.player_profile_id = auth.uid()) then
-      raise exception using
-        errcode = '42501',
-        message = 'existing character profile associations cannot be reassigned';
-    end if;
+      message = 'character player profile must be an invited or active member of the same chronicle';
   end if;
 
   return new;
@@ -224,6 +202,48 @@ $$;
 create trigger a0_characters_validate_profile_membership
 before insert or update of chronicle_id, player_profile_id on public.characters
 for each row execute function public.validate_character_profile_membership();
+
+create or replace function public.validate_membership_primary_character()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_membership public.memberships%rowtype;
+begin
+  select membership.* into v_membership
+  from public.memberships membership
+  where membership.id = new.id;
+
+  if not found then
+    return null;
+  end if;
+
+  if v_membership.role = 'player' and v_membership.status in ('invited', 'active') then
+    if v_membership.primary_character_id is null then
+      raise exception using errcode = '23514', message = 'player memberships require a primary character';
+    end if;
+    if not exists (
+      select 1 from public.characters character
+      where character.id = v_membership.primary_character_id
+        and character.chronicle_id = v_membership.chronicle_id
+        and character.player_profile_id = v_membership.user_id
+    ) then
+      raise exception using errcode = '23514', message = 'primary character must belong to the player membership';
+    end if;
+  elsif v_membership.primary_character_id is not null then
+    raise exception using errcode = '23514', message = 'staff and revoked memberships cannot have a primary character';
+  end if;
+
+  return null;
+end;
+$$;
+
+create constraint trigger memberships_validate_primary_character
+after insert or update of chronicle_id, user_id, role, status, primary_character_id on public.memberships
+deferrable initially deferred
+for each row execute function public.validate_membership_primary_character();
 
 create trigger sessions_set_content_updated_at
 before update on public.sessions
@@ -393,27 +413,25 @@ set search_path = ''
 as $$
 declare
   v_display_name text;
-  v_character_name text;
 begin
   v_display_name := nullif(btrim(new.raw_user_meta_data ->> 'display_name'), '');
-  v_character_name := nullif(btrim(new.raw_user_meta_data ->> 'character_name'), '');
 
-  insert into public.profiles (id, display_name, character_name, onboarding_completed)
+  insert into public.profiles (id, display_name, onboarding_completed)
   values (
     new.id,
     left(coalesce(v_display_name, nullif(split_part(coalesce(new.email, ''), '@', 1), ''), 'New player'), 100),
-    left(v_character_name, 100),
-    v_display_name is not null and v_character_name is not null
+    v_display_name is not null
   )
   on conflict (id) do nothing;
 
   insert into public.memberships (
-    chronicle_id, user_id, role, status, invited_by, joined_at, revoked_at
+    chronicle_id, user_id, role, status, primary_character_id, invited_by, joined_at, revoked_at
   )
   select invitation.chronicle_id,
          new.id,
          invitation.role,
          'invited'::public.membership_status,
+         invitation.character_id,
          invitation.invited_by,
          null,
          null
@@ -431,6 +449,10 @@ begin
         when memberships.status = 'active' then memberships.status
         else 'invited'::public.membership_status
       end,
+      primary_character_id = case
+        when memberships.status = 'active' then memberships.primary_character_id
+        else excluded.primary_character_id
+      end,
       invited_by = excluded.invited_by,
       joined_at = case
         when memberships.status = 'active' then memberships.joined_at
@@ -444,6 +466,15 @@ begin
     and invitation.invited_user_id is null
     and new.email is not null
     and lower(invitation.email) = lower(new.email);
+
+  update public.characters character
+  set player_profile_id = new.id
+  from public.chronicle_invitations invitation
+  where invitation.status = 'pending'
+    and invitation.invited_user_id = new.id
+    and invitation.role = 'player'
+    and invitation.character_id = character.id
+    and invitation.chronicle_id = character.chronicle_id;
 
   return new;
 end;
@@ -463,12 +494,13 @@ as $$
 begin
   if old.last_sign_in_at is null and new.last_sign_in_at is not null then
     insert into public.memberships (
-      chronicle_id, user_id, role, status, invited_by, joined_at, revoked_at
+      chronicle_id, user_id, role, status, primary_character_id, invited_by, joined_at, revoked_at
     )
     select invitation.chronicle_id,
            new.id,
            invitation.role,
            'active'::public.membership_status,
+           invitation.character_id,
            invitation.invited_by,
            new.last_sign_in_at,
            null
@@ -483,6 +515,7 @@ begin
           else excluded.role
         end,
         status = 'active',
+        primary_character_id = excluded.primary_character_id,
         invited_by = excluded.invited_by,
         joined_at = coalesce(memberships.joined_at, excluded.joined_at),
         revoked_at = null;
@@ -495,6 +528,15 @@ begin
       and (invitation.invited_user_id is null or invitation.invited_user_id = new.id)
       and new.email is not null
       and lower(invitation.email) = lower(new.email);
+
+    update public.characters character
+    set player_profile_id = new.id
+    from public.chronicle_invitations invitation
+    where invitation.status = 'accepted'
+      and invitation.invited_user_id = new.id
+      and invitation.role = 'player'
+      and invitation.character_id = character.id
+      and invitation.chronicle_id = character.chronicle_id;
 
     update public.memberships
     set status = 'active',
@@ -726,13 +768,15 @@ create or replace function public.reserve_chronicle_invitation(
   p_chronicle_id uuid,
   p_actor_id uuid,
   p_email text,
-  p_role public.app_role
+  p_role public.app_role,
+  p_character_id uuid default null
 )
 returns table (
   id uuid,
   chronicle_id uuid,
   email text,
   role public.app_role,
+  character_id uuid,
   status public.invitation_status,
   last_sent_at timestamptz,
   created_at timestamptz
@@ -748,12 +792,18 @@ declare
   v_membership public.memberships%rowtype;
   v_membership_found boolean;
   v_effective_role public.app_role;
+  v_effective_character_id uuid;
   v_is_accepted boolean;
 begin
   if p_email is null
      or char_length(p_email) not between 3 and 320
      or position('@' in p_email) <= 1 then
     raise exception using errcode = '22023', message = 'valid invitation email is required';
+  end if;
+
+  if (p_role = 'player' and p_character_id is null)
+     or (p_role <> 'player' and p_character_id is not null) then
+    raise exception using errcode = '22023', message = 'player invitations require one character and staff invitations cannot reserve one';
   end if;
 
   perform 1
@@ -776,6 +826,31 @@ begin
     raise exception using errcode = '42501', message = 'active administrator access is required';
   end if;
 
+  if p_character_id is not null then
+    perform 1
+    from public.characters character
+    where character.id = p_character_id
+      and character.chronicle_id = p_chronicle_id
+      and character.visibility = 'shared'
+      and character.archived_at is null
+      and (
+        character.player_profile_id is null
+        or exists (
+          select 1 from public.chronicle_invitations pending
+          where pending.chronicle_id = p_chronicle_id
+            and pending.character_id = character.id
+            and pending.status = 'pending'
+            and lower(pending.email) = lower(p_email)
+            and pending.invited_user_id = character.player_profile_id
+        )
+      )
+    for update;
+
+    if not found then
+      raise exception using errcode = '23514', message = 'selected character is not available';
+    end if;
+  end if;
+
   select invitation.* into v_invitation
   from public.chronicle_invitations invitation
   where invitation.chronicle_id = p_chronicle_id
@@ -787,15 +862,16 @@ begin
     update public.chronicle_invitations invitation
     set email = lower(p_email),
         role = v_invitation.role,
+        character_id = v_invitation.character_id,
         invited_by = p_actor_id,
         last_sent_at = statement_timestamp()
     where invitation.id = v_invitation.id
     returning invitation.* into v_invitation;
   else
     insert into public.chronicle_invitations (
-      chronicle_id, email, role, status, invited_by, last_sent_at
+      chronicle_id, email, role, character_id, status, invited_by, last_sent_at
     ) values (
-      p_chronicle_id, lower(p_email), p_role, 'pending', p_actor_id,
+      p_chronicle_id, lower(p_email), p_role, p_character_id, 'pending', p_actor_id,
       statement_timestamp()
     )
     returning public.chronicle_invitations.* into v_invitation;
@@ -819,17 +895,24 @@ begin
       when v_membership_found and v_membership.status in ('active', 'invited') then v_membership.role
       else v_invitation.role
     end;
+    v_effective_character_id := case
+      when v_effective_role = 'player' and v_membership_found
+        and v_membership.status in ('active', 'invited') then v_membership.primary_character_id
+      when v_effective_role = 'player' then v_invitation.character_id
+      else null
+    end;
     v_is_accepted := (v_membership_found and v_membership.status = 'active')
       or v_last_sign_in_at is not null;
 
     insert into public.memberships (
-      chronicle_id, user_id, role, status, invited_by, joined_at, revoked_at
+      chronicle_id, user_id, role, status, primary_character_id, invited_by, joined_at, revoked_at
     ) values (
       p_chronicle_id,
       v_auth_user_id,
       v_effective_role,
       case when v_is_accepted then 'active'::public.membership_status
         else 'invited'::public.membership_status end,
+      v_effective_character_id,
       p_actor_id,
       case when v_is_accepted then
         coalesce(v_membership.joined_at, v_last_sign_in_at, statement_timestamp()) else null end,
@@ -838,12 +921,14 @@ begin
     on conflict on constraint memberships_chronicle_id_user_id_key do update
     set role = excluded.role,
         status = excluded.status,
+        primary_character_id = excluded.primary_character_id,
         invited_by = excluded.invited_by,
         joined_at = excluded.joined_at,
         revoked_at = null;
 
     update public.chronicle_invitations invitation
     set role = v_effective_role,
+        character_id = v_effective_character_id,
         status = case when v_is_accepted then 'accepted'::public.invitation_status
           else 'pending'::public.invitation_status end,
         invited_user_id = v_auth_user_id,
@@ -852,6 +937,13 @@ begin
         revoked_at = null
     where invitation.id = v_invitation.id
     returning invitation.* into v_invitation;
+
+    if v_effective_character_id is not null then
+      update public.characters character
+      set player_profile_id = v_auth_user_id
+      where character.id = v_effective_character_id
+        and character.chronicle_id = p_chronicle_id;
+    end if;
   end if;
 
   return query
@@ -859,6 +951,7 @@ begin
          v_invitation.chronicle_id,
          v_invitation.email,
          v_invitation.role,
+         v_invitation.character_id,
          v_invitation.status,
          v_invitation.last_sent_at,
          v_invitation.created_at;
@@ -870,13 +963,15 @@ create or replace function public.prepare_chronicle_invitation(
   p_actor_id uuid,
   p_invited_user_id uuid,
   p_email text,
-  p_role public.app_role
+  p_role public.app_role,
+  p_character_id uuid default null
 )
 returns table (
   id uuid,
   chronicle_id uuid,
   email text,
   role public.app_role,
+  character_id uuid,
   status public.invitation_status,
   last_sent_at timestamptz,
   created_at timestamptz
@@ -890,6 +985,7 @@ declare
   v_membership public.memberships%rowtype;
   v_invitation_id uuid;
   v_effective_role public.app_role;
+  v_effective_character_id uuid;
   v_is_accepted boolean;
   v_joined_at timestamptz;
   v_membership_found boolean;
@@ -898,6 +994,11 @@ begin
      or char_length(p_email) not between 3 and 320
      or position('@' in p_email) <= 1 then
     raise exception using errcode = '22023', message = 'valid invitation email is required';
+  end if;
+
+  if (p_role = 'player' and p_character_id is null)
+     or (p_role <> 'player' and p_character_id is not null) then
+    raise exception using errcode = '22023', message = 'player invitations require one character and staff invitations cannot reserve one';
   end if;
 
   -- Uses the same tenant lock as role/revocation changes. The auth-user lock
@@ -921,6 +1022,28 @@ begin
       and actor.status = 'active'
   ) then
     raise exception using errcode = '42501', message = 'active administrator access is required';
+  end if;
+
+  if p_character_id is not null then
+    perform 1
+    from public.characters character
+    where character.id = p_character_id
+      and character.chronicle_id = p_chronicle_id
+      and character.visibility = 'shared'
+      and character.archived_at is null
+      and (character.player_profile_id is null or character.player_profile_id = p_invited_user_id)
+      and not exists (
+        select 1 from public.chronicle_invitations conflicting
+        where conflicting.chronicle_id = p_chronicle_id
+          and conflicting.character_id = character.id
+          and conflicting.status = 'pending'
+          and lower(conflicting.email) <> lower(p_email)
+      )
+    for update;
+
+    if not found then
+      raise exception using errcode = '23514', message = 'selected character is not available';
+    end if;
   end if;
 
   select auth_user.last_sign_in_at into v_last_sign_in_at
@@ -947,6 +1070,12 @@ begin
     when v_membership_found and v_membership.status in ('active', 'invited') then v_membership.role
     else p_role
   end;
+  v_effective_character_id := case
+    when v_effective_role = 'player' and v_membership_found
+      and v_membership.status in ('active', 'invited') then v_membership.primary_character_id
+    when v_effective_role = 'player' then p_character_id
+    else null
+  end;
   v_is_accepted := (v_membership_found and v_membership.status = 'active')
     or v_last_sign_in_at is not null;
   v_joined_at := case when v_is_accepted then
@@ -955,13 +1084,14 @@ begin
   end;
 
   insert into public.memberships (
-    chronicle_id, user_id, role, status, invited_by, joined_at, revoked_at
+    chronicle_id, user_id, role, status, primary_character_id, invited_by, joined_at, revoked_at
   ) values (
     p_chronicle_id,
     p_invited_user_id,
     v_effective_role,
     case when v_is_accepted then 'active'::public.membership_status
       else 'invited'::public.membership_status end,
+    v_effective_character_id,
     p_actor_id,
     v_joined_at,
     null
@@ -969,6 +1099,7 @@ begin
   on conflict on constraint memberships_chronicle_id_user_id_key do update
   set role = excluded.role,
       status = excluded.status,
+      primary_character_id = excluded.primary_character_id,
       invited_by = excluded.invited_by,
       joined_at = excluded.joined_at,
       revoked_at = null;
@@ -984,6 +1115,7 @@ begin
     update public.chronicle_invitations invitation
     set email = lower(p_email),
         role = v_effective_role,
+        character_id = v_effective_character_id,
         status = case when v_is_accepted then 'accepted'::public.invitation_status
           else 'pending'::public.invitation_status end,
         invited_by = p_actor_id,
@@ -995,12 +1127,13 @@ begin
     where invitation.id = v_invitation_id;
   else
     insert into public.chronicle_invitations (
-      chronicle_id, email, role, status, invited_by, invited_user_id,
+      chronicle_id, email, role, character_id, status, invited_by, invited_user_id,
       last_sent_at, accepted_at
     ) values (
       p_chronicle_id,
       lower(p_email),
       v_effective_role,
+      v_effective_character_id,
       case when v_is_accepted then 'accepted'::public.invitation_status
         else 'pending'::public.invitation_status end,
       p_actor_id,
@@ -1012,11 +1145,19 @@ begin
     returning public.chronicle_invitations.id into v_invitation_id;
   end if;
 
+  if v_effective_character_id is not null then
+    update public.characters character
+    set player_profile_id = p_invited_user_id
+    where character.id = v_effective_character_id
+      and character.chronicle_id = p_chronicle_id;
+  end if;
+
   return query
   select invitation.id,
          invitation.chronicle_id,
          invitation.email,
          invitation.role,
+         invitation.character_id,
          invitation.status,
          invitation.last_sent_at,
          invitation.created_at
@@ -1030,7 +1171,8 @@ create or replace function public.manage_chronicle_membership(
   p_actor_id uuid,
   p_target_user_id uuid,
   p_action text,
-  p_role public.app_role default null
+  p_role public.app_role default null,
+  p_character_id uuid default null
 )
 returns table (
   id uuid,
@@ -1038,6 +1180,7 @@ returns table (
   user_id uuid,
   role public.app_role,
   status public.membership_status,
+  primary_character_id uuid,
   updated_at timestamptz
 )
 language plpgsql
@@ -1088,6 +1231,36 @@ begin
     raise exception using errcode = '22023', message = 'role is required';
   end if;
 
+  if p_action = 'set_role' and v_target.status <> 'revoked' then
+    if p_role = 'player' and v_target.role <> 'player' and p_character_id is null then
+      raise exception using errcode = '22023', message = 'changing to player requires a character';
+    end if;
+    if p_role <> 'player' and p_character_id is not null then
+      raise exception using errcode = '22023', message = 'staff roles cannot have a primary character';
+    end if;
+  end if;
+
+  if p_action = 'set_role' and p_role = 'player' and v_target.role <> 'player' and v_target.status <> 'revoked' then
+    perform 1
+    from public.characters character
+    where character.id = p_character_id
+      and character.chronicle_id = p_chronicle_id
+      and character.visibility = 'shared'
+      and character.archived_at is null
+      and character.player_profile_id is null
+      and not exists (
+        select 1 from public.chronicle_invitations pending
+        where pending.chronicle_id = p_chronicle_id
+          and pending.character_id = character.id
+          and pending.status = 'pending'
+      )
+    for update;
+
+    if not found then
+      raise exception using errcode = '23514', message = 'selected character is not available';
+    end if;
+  end if;
+
   if p_action = 'revoke' and p_actor_id = p_target_user_id then
     raise exception using errcode = '23514', message = 'administrators cannot revoke their own membership';
   end if;
@@ -1109,6 +1282,7 @@ begin
   if p_action = 'revoke' then
     update public.memberships membership
     set status = 'revoked',
+        primary_character_id = null,
         revoked_at = statement_timestamp()
     where membership.id = v_target.id;
 
@@ -1118,19 +1292,47 @@ begin
     where invitation.chronicle_id = p_chronicle_id
       and invitation.invited_user_id = p_target_user_id
       and invitation.status = 'pending';
+
+    update public.characters character
+    set player_profile_id = null
+    where character.chronicle_id = p_chronicle_id
+      and character.player_profile_id = p_target_user_id;
   else
     update public.memberships membership
-    set role = p_role
+    set role = p_role,
+        primary_character_id = case
+          when membership.status = 'revoked' then null
+          when p_role = 'player' and v_target.role = 'player' then membership.primary_character_id
+          when p_role = 'player' then p_character_id
+          else null
+        end
     where membership.id = v_target.id;
 
     -- Keep the pending invitation audit/email source in the same transaction
     -- as the membership role. The resend flow reads this row when choosing the
     -- Auth invitation metadata.
     update public.chronicle_invitations invitation
-    set role = p_role
+    set role = p_role,
+        character_id = case
+          when p_role = 'player' and v_target.role = 'player' then invitation.character_id
+          when p_role = 'player' then p_character_id
+          else null
+        end
     where invitation.chronicle_id = p_chronicle_id
       and invitation.invited_user_id = p_target_user_id
       and invitation.status = 'pending';
+
+    if p_role = 'player' and v_target.role <> 'player' and v_target.status <> 'revoked' then
+      update public.characters character
+      set player_profile_id = p_target_user_id
+      where character.id = p_character_id
+        and character.chronicle_id = p_chronicle_id;
+    elsif p_role <> 'player' then
+      update public.characters character
+      set player_profile_id = null
+      where character.chronicle_id = p_chronicle_id
+        and character.player_profile_id = p_target_user_id;
+    end if;
   end if;
 
   return query
@@ -1139,6 +1341,7 @@ begin
          membership.user_id,
          membership.role,
          membership.status,
+         membership.primary_character_id,
          membership.updated_at
   from public.memberships membership
   where membership.id = v_target.id;

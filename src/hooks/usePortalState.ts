@@ -226,7 +226,7 @@ export function usePortalState() {
         reason: record.reason, date: record.date, relatedSession: record.relatedSessionId ?? undefined, notes: record.notes || undefined,
       })),
       characters: world.characters.map((record) => ({
-        ...metadata(record), id: record.id, subjectId: record.subjectId, profileId: record.profileId ?? undefined, characterName: record.name, playerName: record.playerName ?? "",
+        ...metadata(record), id: record.id, subjectId: record.subjectId, profileId: record.profileId ?? undefined, characterName: record.name, playerDisplayName: record.profileId ? memberNames.get(record.profileId) : undefined,
         archetype: record.concept || record.clan, description: record.description, background: record.background || undefined,
         portraitUrl: record.imagePath ?? undefined, npcIds: record.npcIds, locationIds: record.locationIds,
         questIds: record.questIds, sessionIds: record.sessionIds,
@@ -319,13 +319,7 @@ export function usePortalState() {
     restoreBoon: async (boon) => { const record = required(boons.boons, boon.id, "Boon"); await boons.restore(record.id, viewVersion(boon, record)); },
     saveCharacter: async (character) => {
       const existing = existingForSave(world.characters, character, "character");
-      const normalizedPlayer = character.playerName.trim().toLocaleLowerCase();
-      const normalizedCharacter = character.characterName.trim().toLocaleLowerCase();
-      const belongsToCurrentProfile = Boolean(auth.profile && (
-        normalizedPlayer === auth.profile.displayName.trim().toLocaleLowerCase() ||
-        normalizedCharacter === auth.profile.characterName?.trim().toLocaleLowerCase()
-      ));
-      const values = { playerProfileId: existing?.profileId ?? (belongsToCurrentProfile ? auth.profile?.id ?? null : null), playerName: character.playerName, characterName: character.characterName, clan: character.archetype || null, description: character.description, background: character.background ?? "", knownConnections: existing?.knownConnections ?? "", visibility: character.visibility ?? "shared", ownerId: character.visibility === "private" ? character.ownerId ?? auth.user?.id ?? null : null, revealAt: character.revealAt ?? null };
+      const values = { characterName: character.characterName, clan: character.archetype || null, description: character.description, background: character.background ?? "", knownConnections: existing?.knownConnections ?? "", visibility: character.visibility ?? "shared", ownerId: character.visibility === "private" ? character.ownerId ?? auth.user?.id ?? null : null, revealAt: character.revealAt ?? null };
       if (existing) await world.updateCharacter(existing.id, values, viewVersion(character, existing)); else await world.createCharacter(values);
     },
     archiveCharacter: async (character) => { const record = required(world.characters, character.id, "Character"); await world.archiveCharacter(record.id, viewVersion(character, record)); },
@@ -398,11 +392,11 @@ export function usePortalState() {
     loading: membershipResource.loading,
     error: membershipResource.error?.message ?? null,
     retry: membershipResource.retry,
-    invite: async (email: string, role: MembershipRole) => { await membershipResource.invite(email, role); },
+    invite: async (email: string, role: MembershipRole, characterId: string | null = null) => { await membershipResource.invite(email, role, characterId); },
     resend: async (invitation: Invitation) => { await membershipResource.resend(invitation.email, invitation.role); },
     revoke: async (membership: Membership) => { await membershipResource.revoke(membership.profileId); },
-    setRole: async (membership: Membership, role: MembershipRole) => {
-      await membershipResource.setRole(membership.profileId, role);
+    setRole: async (membership: Membership, role: MembershipRole, characterId: string | null = null) => {
+      await membershipResource.setRole(membership.profileId, role, characterId);
       if (membership.profileId === auth.profile?.id) await chronicle.retry();
     },
   }), [auth.profile?.id, chronicle.retry, membershipResource.error, membershipResource.invitations, membershipResource.invite, membershipResource.loading, membershipResource.members, membershipResource.resend, membershipResource.retry, membershipResource.revoke, membershipResource.setRole]);

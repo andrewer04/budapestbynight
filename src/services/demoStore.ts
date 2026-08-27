@@ -134,7 +134,6 @@ interface PrototypeSeed {
   characters: Array<{
     id: string;
     characterName: string;
-    playerName: string;
     archetype: string;
     description: string;
     portraitUrl?: string;
@@ -149,7 +148,6 @@ interface PrototypeSeed {
 export interface DemoProfile {
   id: string;
   displayName: string;
-  characterName: string;
   avatarPath: string | null;
   onboardingCompleted: boolean;
   createdAt: string;
@@ -161,6 +159,7 @@ export interface DemoInvitation {
   chronicleId: string;
   email: string;
   role: "player" | "storyteller" | "administrator";
+  characterId: string | null;
   status: "pending" | "accepted" | "revoked";
   lastSentAt: string;
   createdAt: string;
@@ -231,7 +230,6 @@ function createInitialState(): DemoState {
   const profile: DemoProfile = {
     id: DEMO_USER_ID,
     displayName: "Réka Varga",
-    characterName: "Ilona Székely",
     avatarPath: null,
     onboardingCompleted: true,
     createdAt: DEMO_NOW,
@@ -257,6 +255,7 @@ function createInitialState(): DemoState {
     profileId: DEMO_USER_ID,
     role: "administrator",
     status: "active",
+    primaryCharacterId: null,
     createdAt: DEMO_NOW,
     updatedAt: DEMO_NOW,
     profile,
@@ -352,10 +351,10 @@ function createInitialState(): DemoState {
       notes: "",
     })),
     subjects: [...characterSubjects, ...npcSubjects],
-    characters: source.characters.map((character, index) => ({
+    characters: source.characters.map((character) => ({
       ...shared(character.id),
       subjectId: `${character.id}-subject`,
-      profileId: index === 0 ? DEMO_USER_ID : null,
+      profileId: null,
       name: character.characterName,
       clan: character.archetype.split("·")[0]?.trim() ?? "",
       concept: character.archetype,
@@ -363,7 +362,6 @@ function createInitialState(): DemoState {
       background: "",
       knownConnections: "",
       imagePath: character.portraitUrl ?? null,
-      playerName: character.playerName,
       npcIds: [...character.npcIds],
       locationIds: [...character.locationIds],
       questIds: [...character.questIds],

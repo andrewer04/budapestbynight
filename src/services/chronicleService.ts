@@ -123,6 +123,7 @@ export function mapMembership(row: Tables<"memberships">, chronicle?: Chronicle)
     profileId: row.user_id,
     role: row.role,
     status: row.status,
+    primaryCharacterId: row.primary_character_id,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     chronicle,

@@ -90,12 +90,10 @@ export function getFieldIssue(
 
 export interface OnboardingInput {
   displayName: unknown;
-  characterName: unknown;
 }
 
 export interface ValidOnboardingInput {
   displayName: string;
-  characterName: string;
 }
 
 export function validateOnboarding(input: OnboardingInput): ValidationResult<ValidOnboardingInput> {
@@ -106,13 +104,6 @@ export function validateOnboarding(input: OnboardingInput): ValidationResult<Val
       "displayName",
       "Display name",
       input.displayName,
-      FIELD_LIMITS.name,
-    ),
-    characterName: requiredText(
-      issues,
-      "characterName",
-      "Character name",
-      input.characterName,
       FIELD_LIMITS.name,
     ),
   };

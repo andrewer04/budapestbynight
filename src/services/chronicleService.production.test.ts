@@ -23,6 +23,7 @@ function membershipRow(overrides: Partial<Tables<"memberships">>): Tables<"membe
     user_id: USER_ID,
     role: "player",
     status: "active",
+    primary_character_id: "55555555-5555-4555-8555-555555555555",
     invited_by: null,
     joined_at: NOW,
     revoked_at: null,

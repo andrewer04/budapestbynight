@@ -30,7 +30,6 @@ function profileRow(id: string, completed = false): Tables<"profiles"> {
   return {
     id,
     display_name: `Player ${id}`,
-    character_name: `Character ${id}`,
     avatar_path: null,
     onboarding_completed: completed,
     created_at: "2026-08-25T00:00:00.000Z",
@@ -219,7 +218,7 @@ describe("authService production hardening", () => {
       from,
     });
 
-    await expect(authService.completeOnboarding({ displayName: "A", characterName: "B" }, "user-a"))
+    await expect(authService.completeOnboarding({ displayName: "A" }, "user-a"))
       .rejects.toMatchObject({ code: "permission_denied" });
     expect(from).not.toHaveBeenCalled();
   });
@@ -241,11 +240,11 @@ describe("authService production hardening", () => {
       from,
     });
 
-    const profile = await authService.completeOnboarding({ displayName: "  Alice  ", characterName: "  Nyx  " }, "user-a");
+    const profile = await authService.completeOnboarding({ displayName: "  Alice  " }, "user-a");
 
     expect(from).toHaveBeenCalledWith("profiles");
     expect(query.eq).toHaveBeenCalledWith("id", "user-a");
-    expect(query.update).toHaveBeenCalledWith(expect.objectContaining({ display_name: "Alice", character_name: "Nyx" }));
+    expect(query.update).toHaveBeenCalledWith(expect.objectContaining({ display_name: "Alice" }));
     expect(profile.id).toBe("user-a");
   });
 });

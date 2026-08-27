@@ -14,9 +14,9 @@ export interface Database {
   public: {
     Tables: {
       profiles: TableDefinition<
-        { id: string; display_name: string; character_name: string | null; avatar_path: string | null; onboarding_completed: boolean; created_at: string; updated_at: string },
-        { id: string; display_name: string; character_name?: string | null; avatar_path?: string | null; onboarding_completed?: boolean; created_at?: string; updated_at?: string },
-        { display_name?: string; character_name?: string | null; avatar_path?: string | null; onboarding_completed?: boolean; updated_at?: string }
+        { id: string; display_name: string; avatar_path: string | null; onboarding_completed: boolean; created_at: string; updated_at: string },
+        { id: string; display_name: string; avatar_path?: string | null; onboarding_completed?: boolean; created_at?: string; updated_at?: string },
+        { display_name?: string; avatar_path?: string | null; onboarding_completed?: boolean; updated_at?: string }
       >;
       chronicles: TableDefinition<
         { id: string; slug: string; name: string; summary_markdown: string; current_situation_markdown: string; major_events: string[]; important_factions_markdown: string; unresolved_threads_markdown: string; next_session_at: string | null; next_session_title: string | null; next_session_note: string | null; next_session_location: string | null; created_by: string | null; created_at: string; updated_at: string },
@@ -24,14 +24,14 @@ export interface Database {
         { slug?: string; name?: string; summary_markdown?: string; current_situation_markdown?: string; major_events?: string[]; important_factions_markdown?: string; unresolved_threads_markdown?: string; next_session_at?: string | null; next_session_title?: string | null; next_session_note?: string | null; next_session_location?: string | null; updated_at?: string }
       >;
       memberships: TableDefinition<
-        { id: string; chronicle_id: string; user_id: string; role: AppRole; status: MembershipStatus; invited_by: string | null; joined_at: string | null; revoked_at: string | null; created_at: string; updated_at: string },
-        { id?: string; chronicle_id: string; user_id: string; role?: AppRole; status?: MembershipStatus; invited_by?: string | null; joined_at?: string | null; revoked_at?: string | null; created_at?: string; updated_at?: string },
-        { role?: AppRole; status?: MembershipStatus; joined_at?: string | null; revoked_at?: string | null; updated_at?: string }
+        { id: string; chronicle_id: string; user_id: string; role: AppRole; status: MembershipStatus; primary_character_id: string | null; invited_by: string | null; joined_at: string | null; revoked_at: string | null; created_at: string; updated_at: string },
+        { id?: string; chronicle_id: string; user_id: string; role?: AppRole; status?: MembershipStatus; primary_character_id?: string | null; invited_by?: string | null; joined_at?: string | null; revoked_at?: string | null; created_at?: string; updated_at?: string },
+        { role?: AppRole; status?: MembershipStatus; primary_character_id?: string | null; joined_at?: string | null; revoked_at?: string | null; updated_at?: string }
       >;
       chronicle_invitations: TableDefinition<
-        { id: string; chronicle_id: string; email: string; role: AppRole; status: InvitationStatus; invited_by: string; invited_user_id: string | null; last_sent_at: string; accepted_at: string | null; revoked_at: string | null; created_at: string; updated_at: string },
-        { id?: string; chronicle_id: string; email: string; role?: AppRole; status?: InvitationStatus; invited_by: string; invited_user_id?: string | null; last_sent_at?: string; accepted_at?: string | null; revoked_at?: string | null; created_at?: string; updated_at?: string },
-        { role?: AppRole; status?: InvitationStatus; invited_user_id?: string | null; last_sent_at?: string; accepted_at?: string | null; revoked_at?: string | null; updated_at?: string }
+        { id: string; chronicle_id: string; email: string; role: AppRole; character_id: string | null; status: InvitationStatus; invited_by: string; invited_user_id: string | null; last_sent_at: string; accepted_at: string | null; revoked_at: string | null; created_at: string; updated_at: string },
+        { id?: string; chronicle_id: string; email: string; role?: AppRole; character_id?: string | null; status?: InvitationStatus; invited_by: string; invited_user_id?: string | null; last_sent_at?: string; accepted_at?: string | null; revoked_at?: string | null; created_at?: string; updated_at?: string },
+        { role?: AppRole; character_id?: string | null; status?: InvitationStatus; invited_user_id?: string | null; last_sent_at?: string; accepted_at?: string | null; revoked_at?: string | null; updated_at?: string }
       >;
       subjects: TableDefinition<
         { id: string; chronicle_id: string; kind: SubjectKind; display_name: string; created_by: string | null; created_at: string; updated_at: string; revision: number; archived_at: string | null },
@@ -49,9 +49,9 @@ export interface Database {
         ContentUpdate & { title?: string; description_markdown?: string; status?: QuestStatus; priority?: QuestPriority; owner_subject_id?: string | null; owner_label?: string; due_at?: string | null; completed_at?: string | null; outcome_markdown?: string | null }
       >;
       characters: TableDefinition<
-        ContentRow & { subject_id: string; player_profile_id: string | null; player_name: string; character_name: string; clan: string | null; description_markdown: string; background_markdown: string; known_connections_markdown: string },
-        ContentInsert & { subject_id?: string; player_profile_id?: string | null; player_name: string; character_name: string; clan?: string | null; description_markdown?: string; background_markdown?: string; known_connections_markdown?: string },
-        ContentUpdate & { subject_id?: string; player_profile_id?: string | null; player_name?: string; character_name?: string; clan?: string | null; description_markdown?: string; background_markdown?: string; known_connections_markdown?: string }
+        ContentRow & { subject_id: string; player_profile_id: string | null; character_name: string; clan: string | null; description_markdown: string; background_markdown: string; known_connections_markdown: string },
+        ContentInsert & { subject_id?: string; character_name: string; clan?: string | null; description_markdown?: string; background_markdown?: string; known_connections_markdown?: string },
+        ContentUpdate & { subject_id?: string; character_name?: string; clan?: string | null; description_markdown?: string; background_markdown?: string; known_connections_markdown?: string }
       >;
       npcs: TableDefinition<
         ContentRow & { subject_id: string; name: string; alias: string | null; faction: string | null; relationship: string | null; status: NpcStatus; description_markdown: string; first_appearance_session_id: string | null; shared_search_vector: unknown | null },
