@@ -151,6 +151,7 @@ export interface Character extends ContentMetadata {
   archetype: string;
   description: string;
   background?: string;
+  knownConnections?: string;
   portraitUrl?: string;
   npcIds: string[];
   locationIds: string[];

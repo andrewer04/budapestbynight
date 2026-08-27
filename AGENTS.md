@@ -1,5 +1,7 @@
 # Repository Guidelines
 
+The project is in development, every data in the database is disposable, therefore no migration scripts are needed at this point.
+
 ## Project Structure & Module Organization
 
 - `src/` contains the React/TypeScript client. Keep route-level views in `src/pages/`, reusable UI in `src/components/`, state providers in `src/context/`, and feature data access in `src/services/` and `src/hooks/`.

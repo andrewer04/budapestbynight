@@ -29,6 +29,18 @@ async function renderReadyPortal() {
 describe("usePortalState demo integration", () => {
   beforeEach(() => resetDemoState());
 
+  it("maps complete character profile text into the UI state", async () => {
+    updateDemoState("world", (state) => ({
+      ...state,
+      characters: state.characters.map((character, index) => index === 0 ? { ...character, knownConnections: "Ágnes keeps a careful eye on her." } : character),
+    }));
+    const { result } = await renderReadyPortal();
+    const character = result.current.state.characters.find((item) => item.characterName === "Ilona Székely");
+
+    expect(character?.background).toContain("Ilona navigates the court");
+    expect(character?.knownConnections).toBe("Ágnes keeps a careful eye on her.");
+  });
+
   it("maps create, edit, archive, and restore through live optimistic-concurrency stamps", async () => {
     const { result } = await renderReadyPortal();
     const draft: Session = {

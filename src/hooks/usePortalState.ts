@@ -233,6 +233,7 @@ export function usePortalState() {
         characterKind: record.characterKind, ghoulMasterCharacterId: record.ghoulMasterCharacterId ?? undefined,
         characterName: record.name, playerDisplayName: record.profileId ? memberNames.get(record.profileId) : undefined,
         archetype: record.concept || record.clan, description: record.description, background: record.background || undefined,
+        knownConnections: record.knownConnections || undefined,
         portraitUrl: record.imagePath ?? undefined, npcIds: record.npcIds, locationIds: record.locationIds,
         questIds: record.questIds, sessionIds: record.sessionIds,
       })),
@@ -324,7 +325,7 @@ export function usePortalState() {
     restoreBoon: async (boon) => { const record = required(boons.boons, boon.id, "Boon"); await boons.restore(record.id, viewVersion(boon, record)); },
     saveCharacter: async (character) => {
       const existing = existingForSave(world.characters, character, "character");
-      const values = { characterName: character.characterName, clan: character.archetype || null, description: character.description, background: character.background ?? "", knownConnections: existing?.knownConnections ?? "", visibility: character.visibility ?? "shared", ownerId: character.visibility === "private" ? character.ownerId ?? auth.user?.id ?? null : null, revealAt: character.revealAt ?? null };
+      const values = { characterName: character.characterName, clan: character.archetype || null, description: character.description, background: character.background ?? "", knownConnections: character.knownConnections ?? existing?.knownConnections ?? "", visibility: character.visibility ?? "shared", ownerId: character.visibility === "private" ? character.ownerId ?? auth.user?.id ?? null : null, revealAt: character.revealAt ?? null };
       if (existing) await world.updateCharacter(existing.id, values, viewVersion(character, existing)); else await world.createCharacter(values);
     },
     createGhoul: async (ghoul) => {

@@ -1,9 +1,10 @@
-import { useDeferredValue, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { Archive, Check, ChevronRight, HandCoins, PackageOpen, Pencil, Plus, RotateCcw, Search, Shield, Sparkles, UserMinus, UserPlus, UsersRound } from "lucide-react";
-import { useSearchParams } from "react-router-dom";
+import { useDeferredValue, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { Archive, ArrowLeft, BookOpenText, Check, ChevronRight, HandCoins, MapPin, PackageOpen, Pencil, Plus, RotateCcw, Search, Shield, Sparkles, UserMinus, UserPlus, UserRound, UsersRound } from "lucide-react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import type { MembershipRole } from "../lib/database.types";
 import type { Boon, Character, ChronicleState, InventoryItem, WishlistItem } from "../types";
-import { Button, ConfirmDialog, Dialog, EmptyState, Field, InlineNotice, PageHeading, PriorityMark, Status, VisibilityBadge } from "../components/ui";
+import { SafeMarkdown } from "../utils/SafeMarkdown";
+import { Button, ConfirmDialog, Dialog, EmptyState, ErrorState, Field, InlineNotice, PageHeading, PriorityMark, Section, Status, VisibilityBadge } from "../components/ui";
 
 type CoterieTab = "inventory" | "characters" | "boons" | "wishlist";
 type ArchiveTarget = { kind: "inventory"; record: InventoryItem } | { kind: "boon"; record: Boon } | { kind: "character"; record: Character } | { kind: "wishlist"; record: WishlistItem };
@@ -26,7 +27,14 @@ export interface CoterieActions {
   restoreWishlist: (item: WishlistItem) => Promise<void>;
 }
 
-export function CoteriePage({ state, actions, currentPlayerName = "Réka Varga", currentSubjectId, currentProfileId, currentRole, primaryCharacterId, canEdit = true }: { state: ChronicleState; actions: CoterieActions; currentPlayerName?: string; currentSubjectId?: string; currentProfileId?: string; currentRole?: MembershipRole; primaryCharacterId?: string; canEdit?: boolean }) {
+type CoteriePageProps = { state: ChronicleState; actions: CoterieActions; currentPlayerName?: string; currentSubjectId?: string; currentProfileId?: string; currentRole?: MembershipRole; primaryCharacterId?: string; canEdit?: boolean };
+
+export function CoteriePage(props: CoteriePageProps) {
+  const { characterId } = useParams();
+  return characterId ? <CharacterDetail {...props} characterId={characterId} canEdit={props.canEdit ?? true} /> : <CoterieDirectory {...props} />;
+}
+
+function CoterieDirectory({ state, actions, currentPlayerName = "Réka Varga", currentSubjectId, currentProfileId, currentRole, primaryCharacterId, canEdit = true }: CoteriePageProps) {
   const [params, setParams] = useSearchParams();
   const tab = (params.get("tab") as CoterieTab | null) ?? "inventory";
   const view = params.get("view") ?? "all";
@@ -123,14 +131,15 @@ function CharactersView({ state, archived, canEdit, currentProfileId, currentRol
         const mayClaim = isPlayer && !ghoul.profileId && !ghoul.ghoulMasterCharacterId && !ghoul.archivedAt;
         const masterName = ghoul.ghoulMasterCharacterId ? characterNames.get(ghoul.ghoulMasterCharacterId) : undefined;
         return <article className={`character-card character-card--ghoul${ghoul.archivedAt ? " archived-record" : ""}`} key={ghoul.id}>
-          <div className="character-monogram"><UsersRound /></div>
-          <div><span>{ghoul.playerDisplayName ? `Played by ${ghoul.playerDisplayName}` : "Unassigned ghoul"}</span><h2>{ghoul.characterName}</h2><p>{masterName ? `Ghoul of ${masterName}` : "No master assigned"}</p><small>{ghoul.description}</small>
-            <div className="record-actions">
-              {mayClaim ? <button className="record-action" disabled={pendingGhoulId === ghoul.id} onClick={() => onClaim(ghoul)}><UserPlus />{pendingGhoulId === ghoul.id ? "Claiming…" : "Claim ghoul"}</button> : null}
-              {ghoul.archivedAt && mayEdit ? <button className="record-action" onClick={() => onRestore(ghoul)}><RotateCcw />Restore</button> : null}
-              {!ghoul.archivedAt && mayEdit ? <><button className="record-action" onClick={() => onEdit(ghoul)}><Pencil />Edit</button><button className="record-action record-action--danger" onClick={() => onArchive(ghoul)}><Archive />Archive</button></> : null}
-              {!ghoul.archivedAt && isOwner ? <button className="record-action record-action--danger" disabled={pendingGhoulId === ghoul.id} onClick={() => onRelease(ghoul)}><UserMinus />Release</button> : null}
-            </div>
+          <Link className="character-card__link" to={`/coterie/characters/${ghoul.id}`} aria-label={`View profile for ${ghoul.characterName}`}>
+            <div className="character-monogram"><UsersRound /></div>
+            <div><span>{ghoul.playerDisplayName ? `Played by ${ghoul.playerDisplayName}` : "Unassigned ghoul"}</span><h2>{ghoul.characterName}</h2><p>{masterName ? `Ghoul of ${masterName}` : "No master assigned"}</p><small>{ghoul.description}</small><span className="character-card__open">View profile <ChevronRight /></span></div>
+          </Link>
+          <div className="record-actions">
+            {mayClaim ? <button className="record-action" disabled={pendingGhoulId === ghoul.id} onClick={() => onClaim(ghoul)}><UserPlus />{pendingGhoulId === ghoul.id ? "Claiming…" : "Claim ghoul"}</button> : null}
+            {ghoul.archivedAt && mayEdit ? <button className="record-action" onClick={() => onRestore(ghoul)}><RotateCcw />Restore</button> : null}
+            {!ghoul.archivedAt && mayEdit ? <><button className="record-action" onClick={() => onEdit(ghoul)}><Pencil />Edit</button><button className="record-action record-action--danger" onClick={() => onArchive(ghoul)}><Archive />Archive</button></> : null}
+            {!ghoul.archivedAt && isOwner ? <button className="record-action record-action--danger" disabled={pendingGhoulId === ghoul.id} onClick={() => onRelease(ghoul)}><UserMinus />Release</button> : null}
           </div>
         </article>;
       })}{!ghouls.length ? <EmptyState title={archived ? "No archived ghouls" : "No ghouls yet"} body={archived ? "Archived ghoul profiles will appear here." : "Players can create a ghoul or claim an unassigned one."} /> : null}</div>
@@ -139,7 +148,102 @@ function CharactersView({ state, archived, canEdit, currentProfileId, currentRol
 }
 
 function CharacterCard({ character, canEdit, onEdit, onArchive, onRestore }: { character: Character; canEdit: boolean; onEdit: (item: Character) => void; onArchive: (item: Character) => void; onRestore: (item: Character) => void }) {
-  return <article className={`character-card${character.archivedAt ? " archived-record" : ""}`}><div className="character-monogram">{character.characterName.split(/\s+/).map((part) => part[0]).join("").slice(0,2)}</div><div><span>{character.playerDisplayName ? `Played by ${character.playerDisplayName}` : "Unassigned"}</span><h2>{character.characterName}</h2><p>{character.archetype}</p><small>{character.description}</small>{canEdit ? <div className="record-actions">{character.archivedAt ? <button className="record-action" onClick={() => onRestore(character)}><RotateCcw />Restore</button> : <><button className="record-action" onClick={() => onEdit(character)}><Pencil />Edit</button><button className="record-action record-action--danger" onClick={() => onArchive(character)}><Archive />Archive</button></>}</div> : null}</div></article>;
+  return <article className={`character-card${character.archivedAt ? " archived-record" : ""}`}><Link className="character-card__link" to={`/coterie/characters/${character.id}`} aria-label={`View profile for ${character.characterName}`}><div className="character-monogram">{characterInitials(character.characterName)}</div><div><span>{character.playerDisplayName ? `Played by ${character.playerDisplayName}` : "Unassigned"}</span><h2>{character.characterName}</h2><p>{character.archetype}</p><small>{character.description}</small><span className="character-card__open">View profile <ChevronRight /></span></div></Link>{canEdit ? <div className="record-actions">{character.archivedAt ? <button className="record-action" onClick={() => onRestore(character)}><RotateCcw />Restore</button> : <><button className="record-action" onClick={() => onEdit(character)}><Pencil />Edit</button><button className="record-action record-action--danger" onClick={() => onArchive(character)}><Archive />Archive</button></>}</div> : null}</article>;
+}
+
+function characterInitials(name: string): string {
+  return name.split(/\s+/).map((part) => part[0]).join("").slice(0, 2);
+}
+
+function CharacterDetail({ characterId, state, actions, currentProfileId, currentRole, primaryCharacterId, canEdit }: CoteriePageProps & { characterId: string; canEdit: boolean }) {
+  const navigate = useNavigate();
+  const character = state.characters.find((item) => item.id === characterId);
+  const [editing, setEditing] = useState(false);
+  const [confirmArchive, setConfirmArchive] = useState(false);
+  const [confirmRelease, setConfirmRelease] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0 });
+  }, [characterId]);
+
+  if (!character) return <div className="page"><ErrorState title="Character not found" message="This profile is not visible in your current chronicle." onRetry={() => navigate("/coterie?tab=characters")} /></div>;
+
+  const isGhoul = character.characterKind === "ghoul";
+  const isOwner = Boolean(isGhoul && currentProfileId && character.profileId === currentProfileId);
+  const isStaff = currentRole === "storyteller" || currentRole === "administrator";
+  const hasPrimaryCharacter = currentRole === "player" && Boolean(currentProfileId && primaryCharacterId);
+  const mayEdit = isGhoul ? isOwner || isStaff : canEdit;
+  const mayClaim = isGhoul && hasPrimaryCharacter && !character.profileId && !character.ghoulMasterCharacterId && !character.archivedAt;
+  const mayRelease = isGhoul && isOwner && !character.archivedAt;
+  const master = character.ghoulMasterCharacterId ? state.characters.find((item) => item.id === character.ghoulMasterCharacterId) : undefined;
+  const linkedNpcs = state.npcs.filter((item) => character.npcIds.includes(item.id));
+  const linkedLocations = state.locations.filter((item) => character.locationIds.includes(item.id));
+  const linkedQuests = state.quests.filter((item) => character.questIds.includes(item.id));
+  const linkedSessions = state.sessions.filter((item) => character.sessionIds.includes(item.id));
+  const subjectId = character.subjectId ?? character.id;
+  const linkedBoons = state.boons.filter((item) => item.debtorSubjectId === subjectId || item.creditorSubjectId === subjectId);
+
+  const run = async (operation: () => Promise<void>): Promise<boolean> => {
+    setError(null);
+    setPending(true);
+    try {
+      await operation();
+      return true;
+    } catch (operationError) {
+      setError(operationError instanceof Error ? operationError.message : "The character could not be updated.");
+      return false;
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return (
+    <div className="page page--detail">
+      <Link className="back-link" to="/coterie?tab=characters"><ArrowLeft />Back to characters</Link>
+      {error ? <InlineNotice tone="danger">{error}</InlineNotice> : null}
+      <div className={`character-detail${character.archivedAt ? " archived-record" : ""}`}>
+        <div className="character-detail__portrait">
+          {character.portraitUrl ? <img src={character.portraitUrl} alt={`Portrait of ${character.characterName}`} /> : <div className="character-detail__monogram" aria-label={`${character.characterName} portrait placeholder`}>{isGhoul ? <UsersRound /> : characterInitials(character.characterName)}</div>}
+        </div>
+        <div className="character-detail__main">
+          <header>
+            <div><span>{isGhoul ? "Ghoul profile" : "Player character"}</span><h1>{character.characterName}</h1><p>{character.archetype || "No clan or archetype recorded"}</p></div>
+            <div className="detail-hero__actions">
+              <Status tone={character.archivedAt ? "neutral" : "gold"}>{character.archivedAt ? "Archived profile" : isGhoul ? "Ghoul" : "Coterie member"}</Status>
+              <VisibilityBadge visibility={character.visibility ?? "shared"} compact />
+            </div>
+          </header>
+          <div className="character-detail__facts">
+            <div><small>Player</small><strong>{character.playerDisplayName ?? "Unassigned"}</strong></div>
+            {isGhoul ? <div><small>Master</small><strong>{master?.characterName ?? "No master assigned"}</strong></div> : null}
+          </div>
+          <section className="prose-section"><h2>Profile</h2>{character.description ? <SafeMarkdown source={character.description} /> : <p className="muted-copy">No short description has been recorded.</p>}</section>
+          <section className="prose-section"><h2>Background</h2>{character.background ? <SafeMarkdown source={character.background} /> : <p className="muted-copy">No background story has been recorded.</p>}</section>
+          <section className="prose-section"><h2>Known connections</h2>{character.knownConnections ? <SafeMarkdown source={character.knownConnections} /> : <p className="muted-copy">No known connections have been recorded.</p>}</section>
+        </div>
+        <aside className="character-detail__aside">
+          <Section title="Profile actions" icon={isGhoul ? <UsersRound /> : <UserRound />}>
+            <div className="character-detail__actions">
+              {mayClaim ? <button className="record-action" disabled={pending} onClick={() => void run(() => actions.claimGhoul(character))}><UserPlus />{pending ? "Claiming…" : "Claim ghoul"}</button> : null}
+              {character.archivedAt && mayEdit ? <button className="record-action" disabled={pending} onClick={() => void run(() => actions.restoreCharacter(character))}><RotateCcw />Restore</button> : null}
+              {!character.archivedAt && mayEdit ? <><button className="record-action" disabled={pending} onClick={() => setEditing(true)}><Pencil />Edit</button><button className="record-action record-action--danger" disabled={pending} onClick={() => setConfirmArchive(true)}><Archive />Archive</button></> : null}
+              {mayRelease ? <button className="record-action record-action--danger" disabled={pending} onClick={() => setConfirmRelease(true)}><UserMinus />Release</button> : null}
+              {!mayClaim && !mayEdit && !mayRelease ? <p className="muted-copy">This profile is available in read-only mode.</p> : null}
+            </div>
+          </Section>
+          <Section title="People" icon={<UserRound />}><div className="reference-list">{linkedNpcs.map((npc) => <Link key={npc.id} to={`/world/npcs/${npc.id}`}><span><strong>{npc.name}</strong><small>{npc.alias || npc.relationship}</small></span><ChevronRight /></Link>)}{!linkedNpcs.length ? <p className="reference-list__empty">No linked people.</p> : null}</div></Section>
+          <Section title="Places" icon={<MapPin />}><div className="reference-list">{linkedLocations.map((location) => <Link key={location.id} to={`/world/locations/${location.id}`}><span><strong>{location.name}</strong><small>{location.district}</small></span><ChevronRight /></Link>)}{!linkedLocations.length ? <p className="reference-list__empty">No linked places.</p> : null}</div></Section>
+          <Section title="Chronicle records" icon={<BookOpenText />}><div className="reference-list">{linkedSessions.map((session) => <Link key={session.id} to={`/chronicle/sessions/${session.id}`}><span><strong>Session {session.number}</strong><small>{session.title}</small></span><ChevronRight /></Link>)}{linkedQuests.map((quest) => <Link key={quest.id} to="/quests"><span><strong>{quest.title}</strong><small>{quest.status} quest</small></span><ChevronRight /></Link>)}{!linkedSessions.length && !linkedQuests.length ? <p className="reference-list__empty">No linked sessions or quests.</p> : null}</div></Section>
+          <Section title="Boons" icon={<HandCoins />}><div className="reference-list">{linkedBoons.map((boon) => <Link key={boon.id} to="/coterie?tab=boons"><span><strong>{boon.severity} boon</strong><small>{boon.reason}</small></span><ChevronRight /></Link>)}{!linkedBoons.length ? <p className="reference-list__empty">No subject-linked boons.</p> : null}</div></Section>
+        </aside>
+      </div>
+      {editing ? <CharacterEditor character={character} onClose={() => setEditing(false)} onSave={async (record) => { await actions.saveCharacter(record); setEditing(false); }} /> : null}
+      {confirmArchive ? <ConfirmDialog title={`Archive this ${isGhoul ? "ghoul" : "character"}?`} description="The profile will leave the active directory while its history remains available." confirmLabel="Archive profile" danger pending={pending} onClose={() => setConfirmArchive(false)} onConfirm={async () => { if (await run(() => actions.archiveCharacter(character))) navigate("/coterie?tab=characters"); }} /> : null}
+      {confirmRelease ? <ConfirmDialog title="Release this ghoul?" description={`${character.characterName} will keep their profile and history, but will become unassigned and claimable by another player.`} confirmLabel="Release ghoul" danger pending={pending} onClose={() => setConfirmRelease(false)} onConfirm={async () => { if (await run(() => actions.releaseGhoul(character))) setConfirmRelease(false); }} /> : null}
+    </div>
+  );
 }
 
 function BoonsView({ state, archived, view, setView, currentPlayerName, currentSubjectId, canEdit, onEdit, onArchive, onRestore, onFulfill }: { state: ChronicleState; archived: boolean; view: string; setView: (view: string) => void; currentPlayerName: string; currentSubjectId?: string; canEdit: boolean; onEdit: (boon: Boon) => void; onArchive: (boon: Boon) => void; onRestore: (boon: Boon) => void; onFulfill: (boon: Boon) => Promise<void> }) {
@@ -176,7 +280,7 @@ function BoonEditor({ boon, state, onClose, onSave }: { boon?: Boon; state: Chro
 
 function CharacterEditor({ character, ghoul = false, onClose, onSave }: { character?: Character; ghoul?: boolean; onClose: () => void; onSave: (character: Character) => Promise<void> }) {
   const isGhoul = ghoul || character?.characterKind === "ghoul";
-  return <RecordForm title={character ? `Edit ${isGhoul ? "ghoul" : "character"}` : `Add ${isGhoul ? "ghoul" : "character"}`} onClose={onClose} onSubmit={async (data) => onSave({ ...character, id: character?.id ?? crypto.randomUUID(), characterKind: isGhoul ? "ghoul" : "player_character", characterName: String(data.get("characterName") ?? "").trim(), archetype: String(data.get("archetype") ?? "").trim(), description: String(data.get("description") ?? "").trim(), background: String(data.get("background") ?? "").trim(), visibility: "shared", npcIds: character?.npcIds ?? [], locationIds: character?.locationIds ?? [], questIds: character?.questIds ?? [], sessionIds: character?.sessionIds ?? [], archivedAt: character?.archivedAt ?? null })}><Field label="Character name"><input name="characterName" required maxLength={120} defaultValue={character?.characterName} autoFocus /></Field><Field label="Clan or archetype"><input name="archetype" required maxLength={160} defaultValue={character?.archetype} /></Field><Field label="Short description"><textarea name="description" required rows={4} maxLength={5_000} defaultValue={character?.description} /></Field><Field label="Background"><textarea name="background" rows={6} maxLength={20_000} defaultValue={character?.background} /></Field></RecordForm>;
+  return <RecordForm title={character ? `Edit ${isGhoul ? "ghoul" : "character"}` : `Add ${isGhoul ? "ghoul" : "character"}`} onClose={onClose} onSubmit={async (data) => onSave({ ...character, id: character?.id ?? crypto.randomUUID(), characterKind: isGhoul ? "ghoul" : "player_character", characterName: String(data.get("characterName") ?? "").trim(), archetype: String(data.get("archetype") ?? "").trim(), description: String(data.get("description") ?? "").trim(), background: String(data.get("background") ?? "").trim(), knownConnections: String(data.get("knownConnections") ?? "").trim(), visibility: "shared", npcIds: character?.npcIds ?? [], locationIds: character?.locationIds ?? [], questIds: character?.questIds ?? [], sessionIds: character?.sessionIds ?? [], archivedAt: character?.archivedAt ?? null })}><Field label="Character name"><input name="characterName" required maxLength={120} defaultValue={character?.characterName} autoFocus /></Field><Field label="Clan or archetype"><input name="archetype" required maxLength={160} defaultValue={character?.archetype} /></Field><Field label="Short description"><textarea name="description" required rows={4} maxLength={5_000} defaultValue={character?.description} /></Field><Field label="Background"><textarea name="background" rows={6} maxLength={20_000} defaultValue={character?.background} /></Field><Field label="Known connections"><textarea name="knownConnections" rows={5} maxLength={20_000} defaultValue={character?.knownConnections} /></Field></RecordForm>;
 }
 
 function WishlistEditor({ item, onClose, onSave }: { item?: WishlistItem; onClose: () => void; onSave: (item: WishlistItem) => Promise<void> }) {

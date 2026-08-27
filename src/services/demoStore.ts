@@ -136,6 +136,8 @@ interface PrototypeSeed {
     characterName: string;
     archetype: string;
     description: string;
+    background?: string;
+    knownConnections?: string;
     portraitUrl?: string;
     npcIds: string[];
     locationIds: string[];
@@ -361,8 +363,8 @@ function createInitialState(): DemoState {
       clan: character.archetype.split("·")[0]?.trim() ?? "",
       concept: character.archetype,
       description: character.description,
-      background: "",
-      knownConnections: "",
+      background: character.background ?? "",
+      knownConnections: character.knownConnections ?? "",
       imagePath: character.portraitUrl ?? null,
       npcIds: [...character.npcIds],
       locationIds: [...character.locationIds],
