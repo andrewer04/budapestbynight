@@ -277,36 +277,22 @@ Deno.serve(async (request: Request): Promise<Response> => {
       return fail(request, 500, "invitation_recipient_failed", "The invitation could not be prepared.");
     }
 
-    // New identities receive an Auth invitation. Existing identities receive a
-    // normal magic link; trying to invite an already registered Auth user is
-    // rejected by Auth even though the chronicle grant itself is valid.
+    // The admin invite endpoint creates a missing Auth identity and resends a
+    // fresh invite to an existing unconfirmed identity. Do not switch resends
+    // to signInWithOtp: invite-only deployments disable that public flow, so
+    // GoTrue rejects it with signup_disabled even when user creation is false.
     let invitedUserId = reservedRecipient.invited_user_id as string | null;
-    let inviteError: { message?: string; status?: number } | null = null;
-    if (invitedUserId) {
-      const publicAuthClient = createClient(SUPABASE_URL, PUBLIC_KEY, {
-        auth: { persistSession: false, autoRefreshToken: false },
-      });
-      const result = await publicAuthClient.auth.signInWithOtp({
-        email,
-        options: {
-          emailRedirectTo: INVITE_REDIRECT_URL,
-          shouldCreateUser: false,
-        },
-      });
-      inviteError = result.error;
-    } else {
-      const result = await adminClient.auth.admin.inviteUserByEmail(email, {
-        redirectTo: INVITE_REDIRECT_URL,
-        data: {
-          chronicle_id: body.chronicleId,
-          chronicle_role: role,
-          character_id: characterId,
-          invited_by: caller.id,
-        },
-      });
-      inviteError = result.error;
-      invitedUserId = result.data.user?.id ?? null;
-    }
+    const inviteResult = await adminClient.auth.admin.inviteUserByEmail(email, {
+      redirectTo: INVITE_REDIRECT_URL,
+      data: {
+        chronicle_id: body.chronicleId,
+        chronicle_role: role,
+        character_id: characterId,
+        invited_by: caller.id,
+      },
+    });
+    const inviteError: { message?: string; status?: number } | null = inviteResult.error;
+    invitedUserId = inviteResult.data.user?.id ?? invitedUserId;
 
     if (inviteError || !invitedUserId) {
       console.error("Supabase Auth invitation failed", inviteError);
