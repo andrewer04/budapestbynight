@@ -50,6 +50,7 @@ interface PrototypeSeed {
     title: string;
     date: string;
     summary: string;
+    plot: string;
     majorEvents: string[];
     questIds: string[];
     npcIds: string[];
@@ -298,6 +299,7 @@ function createInitialState(): DemoState {
       title: session.title,
       date: session.date,
       summary: session.summary,
+      plot: session.plot,
       majorEvents: [...session.majorEvents],
       questIds: [...session.questIds],
       npcIds: [...session.npcIds],

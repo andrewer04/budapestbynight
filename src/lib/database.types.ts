@@ -39,9 +39,9 @@ export interface Database {
         { display_name?: string; updated_at?: string; revision?: number; archived_at?: string | null }
       >;
       sessions: TableDefinition<
-        ContentRow & { session_number: number; title: string; session_date: string; summary_markdown: string; major_events: string[]; shared_search_vector: unknown | null },
-        ContentInsert & { session_number: number; title: string; session_date: string; summary_markdown?: string; major_events?: string[] },
-        ContentUpdate & { session_number?: number; title?: string; session_date?: string; summary_markdown?: string; major_events?: string[] }
+        ContentRow & { session_number: number; title: string; session_date: string; summary_markdown: string; plot_markdown: string; major_events: string[]; shared_search_vector: unknown | null },
+        ContentInsert & { session_number: number; title: string; session_date: string; summary_markdown?: string; plot_markdown?: string; major_events?: string[] },
+        ContentUpdate & { session_number?: number; title?: string; session_date?: string; summary_markdown?: string; plot_markdown?: string; major_events?: string[] }
       >;
       quests: TableDefinition<
         ContentRow & { title: string; description_markdown: string; status: QuestStatus; priority: QuestPriority; owner_subject_id: string | null; owner_label: string; due_at: string | null; completed_at: string | null; outcome_markdown: string | null; shared_search_vector: unknown | null },

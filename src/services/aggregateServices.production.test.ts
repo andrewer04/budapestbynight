@@ -46,6 +46,7 @@ function sessionRow(): Tables<"sessions"> {
     title: "Atomic night",
     session_date: "2026-08-25",
     summary_markdown: "One transaction.",
+    plot_markdown: "The complete account.",
     major_events: ["Saved together"],
     shared_search_vector: null,
   };
@@ -167,6 +168,7 @@ describe("atomic aggregate production writers", () => {
       title: "  Atomic night  ",
       date: "2026-08-25",
       summary: "  One transaction.  ",
+      plot: "  The complete account.  ",
       majorEvents: ["Saved together", "Saved together"],
       questIds: [QUEST_ID, QUEST_ID],
       npcIds: [NPC_ID],
@@ -182,6 +184,7 @@ describe("atomic aggregate production writers", () => {
         title: "Atomic night",
         session_date: "2026-08-25",
         summary_markdown: "One transaction.",
+        plot_markdown: "The complete account.",
         major_events: ["Saved together"],
         visibility: "shared",
         owner_id: null,
@@ -192,7 +195,7 @@ describe("atomic aggregate production writers", () => {
       p_expected_updated_at: null,
     });
     expect(from).not.toHaveBeenCalled();
-    expect(record).toMatchObject({ questIds: [QUEST_ID], npcIds: [NPC_ID], locationIds: [LOCATION_ID] });
+    expect(record).toMatchObject({ plot: "The complete account.", questIds: [QUEST_ID], npcIds: [NPC_ID], locationIds: [LOCATION_ID] });
   });
 
   it("updates a partial session row with both CAS stamps and reads current links without mutating tables", async () => {

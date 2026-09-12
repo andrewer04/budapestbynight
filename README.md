@@ -78,7 +78,7 @@ The last command prints the local API URL, Studio URL, and credentials. Treat it
    where email = 'admin@example.test';
    ```
 
-4. Replace `<auth-user-uuid>` below with that `id`, then run the whole block in **SQL Editor**. Creating the Auth user automatically creates its `public.profiles` row; this block grants the initial active administrator membership and associates the first seeded character (Ilona Székely) with that user.
+4. Replace `<auth-user-uuid>` below with that `id`, then run the whole block in **SQL Editor**. Creating the Auth user automatically creates its `public.profiles` row; this block grants the initial active administrator membership and associates the first seeded character (Barna Áron) with that user.
 
    ```sql
    begin;
@@ -96,16 +96,19 @@ The last command prints the local API URL, Studio URL, and credentials. Treat it
 
    update public.characters
    set player_profile_id = '<auth-user-uuid>'
-   where id = '30000000-0000-4000-8000-000000000001'
-     and player_profile_id is null;
+   where id = '20000000-0000-4000-8000-000000000001'
+     and (player_profile_id is null or player_profile_id = '<auth-user-uuid>')
+   returning id, character_name, player_profile_id;
 
    commit;
    ```
 
-   To associate the administrator with a different seed character, use that character's ID instead; omit the `update public.characters` statement if no character should be assigned yet. Players may later self-claim only an unbound character; browser clients cannot assign another member's identity.
+   The update must return Barna Áron and the administrator's ID. If it returns no row, the character is missing or already assigned: choose another unbound seed character. Omit the update if no character should be assigned. Staff memberships have no primary character, so the Admin grid still shows “No primary character”; the character's player association is separate. Browser clients cannot assign another member's identity.
 
 5. Start the client with `npm run dev`, sign in with a magic link, and use **Admin → Members** for later invitations and role changes.
 6. Before a non-local deployment, deploy the `manage-invitations` Edge Function and configure its exact redirect origin.
+
+Use `http://127.0.0.1:5173` consistently for local browsing, `VITE_SITE_URL`, and email callbacks. The local invitation function defaults to this origin too. If overriding it, set the function's `INVITE_REDIRECT_URL` to the same origin plus `/auth/callback`. `localhost` and `127.0.0.1` have separate browser sessions.
 
 Administrator actions never run with a browser service-role key. The invitation Edge Function validates the caller's JWT and active administrator membership before using privileged Auth APIs. File bytes use the separate validated upload function; production requires a fail-closed malware-scanning/CDR service and denies direct browser Storage access. Downloads use an authorization-checked Edge Function that alone issues fixed five-minute signed URLs.
 

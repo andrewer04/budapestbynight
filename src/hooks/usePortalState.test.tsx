@@ -49,6 +49,7 @@ describe("usePortalState demo integration", () => {
       title: "A regression in moonlight",
       date: "2026-08-25",
       summary: "The coterie tests the portal.",
+      plot: "The entire regression unfolds under a red moon.",
       majorEvents: ["The record was created."],
       questIds: [],
       npcIds: [],
@@ -63,6 +64,8 @@ describe("usePortalState demo integration", () => {
 
     let saved = result.current.state.sessions.find((session) => session.title === draft.title)!;
     expect(saved.revision).toBe(1);
+    expect(saved.plot).toBe(draft.plot);
+    await expect(result.current.searchShared("red moon")).resolves.toContainEqual(expect.objectContaining({ entityId: saved.id }));
     await act(async () => { await result.current.sessionActions.save({ ...saved, title: "A regression resolved" }); });
     await waitFor(() => expect(result.current.state.sessions.find((session) => session.id === saved.id)?.revision).toBe(2));
 

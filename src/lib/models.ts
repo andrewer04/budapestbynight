@@ -58,6 +58,7 @@ export interface SessionRecord extends ContentMetadata {
   title: string;
   date: string;
   summary: string;
+  plot: string;
   majorEvents: string[];
   questIds: string[];
   npcIds: string[];

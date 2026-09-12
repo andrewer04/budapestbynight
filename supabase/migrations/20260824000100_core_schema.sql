@@ -132,6 +132,7 @@ create table public.sessions (
   title text not null check (char_length(title) between 1 and 200),
   session_date date not null,
   summary_markdown text not null default '',
+  plot_markdown text not null default '',
   major_events text[] not null default '{}',
   visibility public.content_visibility not null default 'shared',
   owner_id uuid references public.profiles (id) on delete restrict,
@@ -145,6 +146,7 @@ create table public.sessions (
     case when visibility in ('shared', 'scheduled_reveal') then
       setweight(to_tsvector('simple'::regconfig, coalesce(title, '')), 'A') ||
       setweight(to_tsvector('simple'::regconfig, coalesce(summary_markdown, '')), 'B') ||
+      setweight(to_tsvector('simple'::regconfig, coalesce(plot_markdown, '')), 'C') ||
       setweight(to_tsvector('simple'::regconfig, coalesce(public.text_array_to_search_text(major_events), '')), 'C')
     else null end
   ) stored,

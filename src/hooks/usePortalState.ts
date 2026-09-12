@@ -202,7 +202,7 @@ export function usePortalState() {
       } : EMPTY_CHRONICLE,
       sessions: sessions.sessions.map((record) => ({
         ...metadata(record), id: record.id, number: record.number, title: record.title, date: record.date,
-        summary: record.summary, majorEvents: record.majorEvents, questIds: record.questIds, npcIds: record.npcIds,
+        summary: record.summary, plot: record.plot, majorEvents: record.majorEvents, questIds: record.questIds, npcIds: record.npcIds,
         locationIds: record.locationIds, author: memberNames.get(record.createdBy ?? "") ?? "Chronicle member", updated: record.updatedAt,
       })),
       quests: quests.quests.map((record) => ({
@@ -286,7 +286,7 @@ export function usePortalState() {
   const sessionActions = useMemo<PortalSessionActions>(() => ({
     save: async (session) => {
       const existing = existingForSave(sessions.sessions, session, "session");
-      const values = { number: session.number, title: session.title, date: dateOnly(session.date), summary: session.summary, majorEvents: session.majorEvents, questIds: session.questIds, npcIds: session.npcIds, locationIds: session.locationIds, visibility: session.visibility ?? "shared", ownerId: session.visibility === "private" ? session.ownerId ?? auth.user?.id ?? null : null, revealAt: session.revealAt ?? null };
+      const values = { number: session.number, title: session.title, date: dateOnly(session.date), summary: session.summary, plot: session.plot, majorEvents: session.majorEvents, questIds: session.questIds, npcIds: session.npcIds, locationIds: session.locationIds, visibility: session.visibility ?? "shared", ownerId: session.visibility === "private" ? session.ownerId ?? auth.user?.id ?? null : null, revealAt: session.revealAt ?? null };
       if (existing) await sessions.update(existing.id, values, viewVersion(session, existing)); else await sessions.create(values);
     },
     archive: async (session) => { const record = required(sessions.sessions, session.id, "Session"); await sessions.archive(record.id, viewVersion(session, record)); },

@@ -92,7 +92,19 @@ export const authService = {
         shouldCreateUser: false,
       },
     });
-    if (error) throw toDataError(error, "Could not send the sign-in link.");
+    if (error) {
+      if (["otp_disabled", "signup_disabled", "user_not_found"].includes(error.code ?? "")) {
+        throw new DataError({
+          code: "validation",
+          message: error.message,
+          userMessage: "Sign-in is available only to invited accounts. Check your email address or ask an administrator for an invitation.",
+          status: error.status,
+          retryable: false,
+          cause: error,
+        });
+      }
+      throw toDataError(error, "Could not send the sign-in link.");
+    }
   },
 
   async signOut(): Promise<void> {

@@ -1769,6 +1769,7 @@ begin
           title = case when p_row ? 'title' then p_row ->> 'title' else v_session.title end,
           session_date = case when p_row ? 'session_date' then (p_row ->> 'session_date')::date else v_session.session_date end,
           summary_markdown = case when p_row ? 'summary_markdown' then coalesce(p_row ->> 'summary_markdown', '') else v_session.summary_markdown end,
+          plot_markdown = case when p_row ? 'plot_markdown' then coalesce(p_row ->> 'plot_markdown', '') else v_session.plot_markdown end,
           major_events = case when p_row ? 'major_events' then array(
             select jsonb_array_elements_text(coalesce(p_row -> 'major_events', '[]'::jsonb))
           ) else v_session.major_events end,
@@ -1781,7 +1782,7 @@ begin
     else
       insert into public.sessions (
         id, chronicle_id, session_number, title, session_date,
-        summary_markdown, major_events, visibility, owner_id, reveal_at
+        summary_markdown, plot_markdown, major_events, visibility, owner_id, reveal_at
       ) values (
         v_id,
         v_chronicle_id,
@@ -1789,6 +1790,7 @@ begin
         p_row ->> 'title',
         (p_row ->> 'session_date')::date,
         coalesce(p_row ->> 'summary_markdown', ''),
+        coalesce(p_row ->> 'plot_markdown', ''),
         array(select jsonb_array_elements_text(coalesce(p_row -> 'major_events', '[]'::jsonb))),
         coalesce((p_row ->> 'visibility')::public.content_visibility, 'shared'),
         nullif(p_row ->> 'owner_id', '')::uuid,

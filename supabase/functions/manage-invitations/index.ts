@@ -36,7 +36,7 @@ const isLocalBackend = isLocalSupabaseBackend(SUPABASE_URL);
 const configuredRedirect =
   Deno.env.get("INVITE_REDIRECT_URL") ?? Deno.env.get("SITE_URL") ?? "";
 const INVITE_REDIRECT_URL = configuredRedirect ||
-  (isLocalBackend ? "http://localhost:5173/auth/callback" : "");
+  (isLocalBackend ? "http://127.0.0.1:5173/auth/callback" : "");
 const redirectUrl = validatedInviteRedirect(INVITE_REDIRECT_URL, isLocalBackend);
 const isRedirectConfigured = redirectUrl !== null;
 

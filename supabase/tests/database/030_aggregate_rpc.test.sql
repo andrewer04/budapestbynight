@@ -24,7 +24,7 @@ insert into public.memberships (chronicle_id, user_id, role, status, joined_at) 
 insert into public.quests (id, chronicle_id, title, created_by)
 values ('c3000000-0000-4000-8000-000000000099', 'c1000000-0000-4000-8000-000000000002', 'Other tenant quest', 'c0000000-0000-4000-8000-000000000003');
 
-select plan(48);
+select plan(50);
 
 select ok(
   pg_catalog.has_function_privilege('authenticated', 'public.save_chronicle_aggregate(text,jsonb,jsonb,bigint,timestamptz)', 'execute'),
@@ -129,7 +129,7 @@ select is((select count(*)::integer from public.quest_locations where quest_id =
 select lives_ok(
   $test$ select public.save_chronicle_aggregate(
     'session',
-    '{"id":"c2000000-0000-4000-8000-000000000001","chronicle_id":"c1000000-0000-4000-8000-000000000001","session_number":1,"title":"Aggregate Session","session_date":"2026-08-20","summary_markdown":"Keep this summary","major_events":["Keep this event"]}'::jsonb,
+    '{"id":"c2000000-0000-4000-8000-000000000001","chronicle_id":"c1000000-0000-4000-8000-000000000001","session_number":1,"title":"Aggregate Session","session_date":"2026-08-20","summary_markdown":"Keep this summary","plot_markdown":"Keep this complete plot","major_events":["Keep this event"]}'::jsonb,
     '{"quest_ids":["c3000000-0000-4000-8000-000000000001"],"npc_ids":["c4000000-0000-4000-8000-000000000001"],"location_ids":["c5000000-0000-4000-8000-000000000001"]}'::jsonb
   ) $test$,
   'session aggregate CREATE succeeds with all canonical link sets'
@@ -155,6 +155,8 @@ select lives_ok(
 );
 select is((select title from public.sessions where id = 'c2000000-0000-4000-8000-000000000001'), 'Session partial edit', 'present session field changes');
 select is((select summary_markdown from public.sessions where id = 'c2000000-0000-4000-8000-000000000001'), 'Keep this summary', 'absent session fields are preserved');
+select is((select plot_markdown from public.sessions where id = 'c2000000-0000-4000-8000-000000000001'), 'Keep this complete plot', 'absent session plot is preserved');
+select ok((select shared_search_vector @@ websearch_to_tsquery('simple'::regconfig, 'complete plot') from public.sessions where id = 'c2000000-0000-4000-8000-000000000001'), 'session plot participates in shared search');
 select is((select major_events from public.sessions where id = 'c2000000-0000-4000-8000-000000000001'), array['Keep this event']::text[], 'absent session array is preserved');
 select is((select count(*)::integer from public.session_quests where session_id = 'c2000000-0000-4000-8000-000000000001'), 1, 'absent session link group is preserved');
 select is((select revision from public.sessions where id = 'c2000000-0000-4000-8000-000000000001'), 2::bigint, 'successful session edit advances revision exactly once');

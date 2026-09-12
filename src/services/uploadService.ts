@@ -149,7 +149,7 @@ export const uploadService = {
       expiresIn?: unknown;
       expiresAt?: unknown;
     }>("sign-attachment-url", { body: { attachmentId: attachment.id } });
-    if (result.error) throw toFunctionDataError(result.error, result.response, "Could not authorize the file download.");
+    if (result.error) throw await toFunctionDataError(result.error, result.response, "Could not authorize the file download.");
     if (typeof result.data?.signedUrl !== "string" || result.data.expiresIn !== 300) {
       throw new DataError({
         code: "unknown",

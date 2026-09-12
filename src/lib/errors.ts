@@ -129,12 +129,24 @@ export function toDataError(error: unknown, fallbackMessage = "The request faile
   });
 }
 
-/** Preserves the HTTP status that Supabase Functions keeps on the response/context. */
-export function toFunctionDataError(
+const FUNCTION_USER_MESSAGES: Record<string, string> = {
+  last_administrator: "The final active administrator cannot be removed. Add another administrator first.",
+  self_revoke: "Administrators cannot revoke their own membership. Ask another administrator.",
+  character_unavailable: "The selected character is no longer available. Choose another character.",
+  invalid_character: "Player memberships require an available character. Staff memberships cannot select one.",
+  invalid_email: "Enter a valid email address.",
+  invalid_invitation: "Check the invitation's email, role, and character and try again.",
+  invitation_not_found: "This invitation is no longer pending. Refresh the invitations list.",
+  membership_not_found: "This membership no longer exists. Refresh the members list.",
+  invite_failed: "The invitation email could not be sent. Check the recipient and try again.",
+};
+
+/** Reads known public error codes without exposing arbitrary server diagnostics. */
+export async function toFunctionDataError(
   error: unknown,
   response: { status?: number } | null | undefined,
   fallbackMessage = "The request failed.",
-): DataError {
+): Promise<DataError> {
   const value = asErrorLike(error);
   const context = typeof error === "object" && error !== null && "context" in error
     ? (error as { context?: unknown }).context
@@ -143,6 +155,21 @@ export function toFunctionDataError(
     ? context.status
     : undefined;
   const status = typeof response?.status === "number" ? response.status : contextStatus;
+  const bodySource = response instanceof Response ? response : context instanceof Response ? context : null;
+  if (bodySource && status !== 429) {
+    try {
+      const body: unknown = await bodySource.clone().json();
+      const bodyCode = asErrorLike(body).code;
+      const userMessage = typeof bodyCode === "string" && Object.hasOwn(FUNCTION_USER_MESSAGES, bodyCode)
+        ? FUNCTION_USER_MESSAGES[bodyCode] : undefined;
+      if (userMessage) {
+        const mapped = toDataError({ status, message: userMessage });
+        return new DataError({ code: mapped.code, status, message: userMessage, userMessage, retryable: false, cause: error });
+      }
+    } catch {
+      // Non-JSON or already-consumed responses retain the HTTP-status fallback.
+    }
+  }
   if (status === undefined) return toDataError(error, fallbackMessage);
   return toDataError({
     message: typeof value.message === "string" ? value.message : fallbackMessage,

@@ -118,6 +118,7 @@ Each session entry includes:
 - Session number and title
 - Date
 - Summary
+- Full plot
 - Major events
 - Linked quests
 - Linked NPCs

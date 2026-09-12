@@ -28,6 +28,7 @@ export function AdminMembershipPage({ memberships, invitations, characters, acti
   const [mutationError, setMutationError] = useState<string | null>(null);
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [playerRoleTarget, setPlayerRoleTarget] = useState<Membership | null>(null);
+  const currentMemberships = memberships.filter((membership) => membership.status !== "revoked");
   const reservedCharacterIds = new Set(invitations.filter((invitation) => invitation.status === "pending").map((invitation) => invitation.characterId).filter(Boolean));
   const availableCharacters = characters.filter((character) => (character.characterKind ?? "player_character") === "player_character" && character.visibility === "shared" && !character.archivedAt && !character.profileId && !reservedCharacterIds.has(character.id));
   const characterNames = new Map(characters.map((character) => [character.id, character.characterName]));
@@ -47,13 +48,13 @@ export function AdminMembershipPage({ memberships, invitations, characters, acti
       {mutationError || error ? <InlineNotice tone="danger">{mutationError ?? error}</InlineNotice> : null}
       <div className="admin-grid">
         <section className="admin-panel" aria-labelledby="active-members-title">
-          <header><div><UsersRound /><span><h2 id="active-members-title">Active membership</h2><p>{loading ? "Refreshing…" : `${memberships.length} members`}</p></span></div><Button variant="ghost" onClick={actions.retry}><RefreshCw />Refresh</Button></header>
+          <header><div><UsersRound /><span><h2 id="active-members-title">Active membership</h2><p>{loading ? "Refreshing…" : `${currentMemberships.length} members`}</p></span></div><Button variant="ghost" onClick={actions.retry}><RefreshCw />Refresh</Button></header>
           <div className="member-list">
-            {memberships.map((membership) => {
+            {currentMemberships.map((membership) => {
               const isSelf = membership.profileId === currentProfileId;
               return <article key={membership.id}><span className="member-avatar">{initials(membership.profile?.displayName ?? "Member")}</span><div><strong>{membership.profile?.displayName ?? "Pending profile"}</strong><span>{membership.primaryCharacterId ? characterNames.get(membership.primaryCharacterId) ?? "Unavailable character" : "No primary character"}</span><small>{membership.status}</small></div><label className="compact-select"><span className="sr-only">Role for {membership.profile?.displayName}</span><select value={membership.role} disabled={pendingId === membership.id || membership.status === "revoked"} onChange={(event) => { const role = event.target.value as MembershipRole; if (role === "player" && membership.role !== "player") setPlayerRoleTarget(membership); else void run(membership.id, () => actions.setRole(membership, role)); }}><option value="player">Player</option><option value="storyteller">Storyteller</option><option value="administrator">Administrator</option></select></label><Status tone={membership.status === "active" ? "green" : "amber"}>{membership.role}</Status><button className="record-action record-action--danger" disabled={isSelf || pendingId === membership.id} title={isSelf ? "Another administrator must revoke your membership" : "Revoke membership"} onClick={() => setRevokeTarget(membership)}><UserMinus />Revoke</button></article>;
             })}
-            {!memberships.length && !loading ? <EmptyState title="No members found" body="Invite a member or verify the administrator bootstrap." /> : null}
+            {!currentMemberships.length && !loading ? <EmptyState title="No members found" body="Invite a member or verify the administrator bootstrap." /> : null}
           </div>
         </section>
         <section className="admin-panel" aria-labelledby="pending-invites-title">

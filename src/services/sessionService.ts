@@ -26,6 +26,7 @@ export interface SessionInput {
   title: string;
   date: string;
   summary?: string;
+  plot?: string;
   majorEvents?: readonly string[];
   questIds?: readonly string[];
   npcIds?: readonly string[];
@@ -40,6 +41,7 @@ export interface SessionPatch {
   title?: string;
   date?: string;
   summary?: string;
+  plot?: string;
   majorEvents?: readonly string[];
   questIds?: readonly string[];
   npcIds?: readonly string[];
@@ -103,6 +105,7 @@ export const sessionService = {
         title: values.title,
         date: values.session_date,
         summary: values.summary_markdown ?? "",
+        plot: values.plot_markdown ?? "",
         majorEvents: readStringArray(values.major_events),
         questIds: uniqueIds(input.questIds ?? []),
         npcIds: uniqueIds(input.npcIds ?? []),
@@ -174,6 +177,7 @@ function normalizeInput(input: SessionInput): TablesInsert<"sessions"> {
     title: requireText(input.title, "Title", 200),
     session_date: requireText(input.date, "Session date", 100),
     summary_markdown: input.summary?.trim() ?? "",
+    plot_markdown: input.plot?.trim() ?? "",
     major_events: uniqueIds(input.majorEvents?.map((event) => event.trim()).filter(Boolean) ?? []),
     visibility: input.visibility ?? "shared",
     owner_id: input.ownerId ?? null,
@@ -187,6 +191,7 @@ function normalizePatch(patch: SessionPatch): TablesUpdate<"sessions"> {
   if (patch.title !== undefined) values.title = requireText(patch.title, "Title", 200);
   if (patch.date !== undefined) values.session_date = requireText(patch.date, "Session date", 100);
   if (patch.summary !== undefined) values.summary_markdown = patch.summary.trim();
+  if (patch.plot !== undefined) values.plot_markdown = patch.plot.trim();
   if (patch.majorEvents !== undefined) values.major_events = patch.majorEvents.map((event) => event.trim()).filter(Boolean);
   if (patch.visibility !== undefined) values.visibility = patch.visibility;
   if (patch.ownerId !== undefined) values.owner_id = patch.ownerId;
@@ -226,6 +231,7 @@ function mapSession(
     title: row.title,
     date: row.session_date,
     summary: row.summary_markdown,
+    plot: row.plot_markdown,
     majorEvents: readStringArray(row.major_events),
     questIds: uniqueIds(questIds),
     npcIds: uniqueIds(npcIds),
@@ -244,6 +250,7 @@ function updateDemoSession(sessionId: string, patch: SessionPatch, expected: Ver
     title: values.title ?? record.title,
     date: values.session_date ?? record.date,
     summary: values.summary_markdown ?? record.summary,
+    plot: values.plot_markdown ?? record.plot,
     majorEvents: values.major_events ? readStringArray(values.major_events) : record.majorEvents,
     questIds: patch.questIds ? uniqueIds(patch.questIds) : record.questIds,
     npcIds: patch.npcIds ? uniqueIds(patch.npcIds) : record.npcIds,

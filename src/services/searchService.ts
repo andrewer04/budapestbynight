@@ -48,7 +48,7 @@ async function runSearch(
 function demoSharedSearch(chronicleId: string, query: string, options: PageOptions): SearchResult[] {
   const current = getDemoState();
   const candidates = [
-    ...current.sessions.map((record) => hit("session", record.id, record.title, `${record.summary} ${record.majorEvents.join(" ")}`, record.updatedAt, record.chronicleId, record.visibility, record.archivedAt, record.ownerId)),
+    ...current.sessions.map((record) => hit("session", record.id, record.title, `${record.summary} ${record.plot} ${record.majorEvents.join(" ")}`, record.updatedAt, record.chronicleId, record.visibility, record.archivedAt, record.ownerId)),
     ...current.quests.map((record) => hit("quest", record.id, record.title, `${record.description} ${record.outcome ?? ""}`, record.updatedAt, record.chronicleId, record.visibility, record.archivedAt, record.ownerId)),
     ...current.npcs.map((record) => hit("npc", record.id, record.name, `${record.alias} ${record.faction} ${record.description}`, record.updatedAt, record.chronicleId, record.visibility, record.archivedAt, record.ownerId)),
     ...current.locations.map((record) => hit("location", record.id, record.name, `${record.district} ${record.description} ${record.importance}`, record.updatedAt, record.chronicleId, record.visibility, record.archivedAt, record.ownerId)),

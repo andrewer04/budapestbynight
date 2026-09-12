@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { seedData } from "../data";
+import type { Membership } from "../lib/models";
 import { AdminMembershipPage, type MembershipAdminActions } from "./AdminMembershipPage";
 
 function actions(): MembershipAdminActions {
@@ -15,6 +16,27 @@ function actions(): MembershipAdminActions {
 }
 
 describe("character-backed invitations", () => {
+  it("removes revoked members and updates the count after refreshing", () => {
+    const member: Membership = { id: "member", chronicleId: "chronicle", profileId: "player", role: "player", status: "active", primaryCharacterId: null, createdAt: "", updatedAt: "" };
+    const props = { invitations: [], characters: [], actions: actions(), loading: false, currentProfileId: "admin" };
+    const { rerender } = render(<AdminMembershipPage {...props} memberships={[member]} />);
+    const grid = screen.getByRole("region", { name: "Active membership" });
+    expect(within(grid).getByText("1 members")).toBeInTheDocument();
+    expect(within(grid).getByRole("button", { name: "Revoke" })).toBeInTheDocument();
+    rerender(<AdminMembershipPage {...props} memberships={[{ ...member, status: "revoked" }]} />);
+    expect(within(grid).getByText("0 members")).toBeInTheDocument();
+    expect(within(grid).queryByText("Pending profile")).not.toBeInTheDocument();
+    expect(within(grid).queryByRole("button", { name: "Revoke" })).not.toBeInTheDocument();
+    expect(within(grid).getByText("No members found")).toBeInTheDocument();
+  });
+
+  it("keeps pending members available for revocation", () => {
+    const member: Membership = { id: "member", chronicleId: "chronicle", profileId: "player", role: "player", status: "invited", primaryCharacterId: null, createdAt: "", updatedAt: "" };
+    render(<AdminMembershipPage memberships={[member]} invitations={[]} characters={[]} actions={actions()} loading={false} currentProfileId="admin" />);
+    expect(screen.getByRole("button", { name: "Revoke" })).toBeEnabled();
+    expect(screen.getByText("1 members")).toBeInTheDocument();
+  });
+
   it("requires an available character for Player invitations", async () => {
     const user = userEvent.setup();
     const membershipActions = actions();

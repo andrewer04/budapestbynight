@@ -80,6 +80,7 @@ export const seedData: ChronicleState = {
       title: "Beneath the Danube",
       date: "15 August 2026",
       summary: "The coterie followed Ágnes into old storm drains beneath the river and confronted a wight bound to a forgotten chantry. Its knowledge came at a cost: a name, and a promise we have yet to understand.",
+      plot: "Ágnes led the coterie through a locked service entrance beneath Széchenyi Baths and into the storm drains that cross the old chantry grounds. Following markings from the Scarlet Ledger, they found a waterlogged archive guarded by a bound wight.\n\nThe creature offered the cipher key in exchange for the true name of one of its jailers. While the others searched the chamber, Miklós warned Réka that the Red Sashes had followed them below. When the lights failed, he vanished.\n\nThe coterie escaped with the damaged ledger and agreed to learn who altered it before deciding whether to honor the wight's bargain.",
       majorEvents: [
         "Ágnes revealed the service entrance beneath Széchenyi Baths.",
         "The coterie recovered a water-damaged ledger written in cipher.",
@@ -98,6 +99,7 @@ export const seedData: ChronicleState = {
       title: "The Orfeum's Last Song",
       date: "1 August 2026",
       summary: "An abandoned theatre in District VII concealed a court ledger and a debt older than its final performance.",
+      plot: "The coterie entered the abandoned Orfeum through its collapsed scene dock, following Ágnes's claim that a court ledger had been hidden there before the theatre closed. The building's old security mechanisms forced them onto the stage, where a phonograph played the final singer's unfinished performance.\n\nBehind the orchestra pit they recovered the Orfeum key and a ledger entry naming a debt owed by the August court. They left after agreeing to return before that court convened.",
       majorEvents: ["Recovered the Orfeum key.", "Agreed to return before the August court."],
       questIds: ["district-vii-debt"],
       npcIds: ["agnes-farkas"],

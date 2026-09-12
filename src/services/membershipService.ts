@@ -118,7 +118,7 @@ export const membershipService = {
 
 async function invokeInvitationCommand(command: InvitationCommand): Promise<Invitation> {
   const { data, error, response } = await requireSupabase().functions.invoke<Invitation>("manage-invitations", { body: command });
-  if (error) throw toFunctionDataError(error, response, "Could not manage the invitation.");
+  if (error) throw await toFunctionDataError(error, response, "Could not manage the invitation.");
   if (!data) throw toDataError(new Error("The invitation service returned no data."));
   return data;
 }

@@ -128,6 +128,8 @@ function SessionDetail({ state, sessionId, actions, canEdit }: { state: Chronicl
         <article className="detail-article">
           <h2>What happened</h2>
           <SafeMarkdown className="lead" source={session.summary} />
+          <h2>Full plot</h2>
+          {session.plot ? <SafeMarkdown source={session.plot} /> : <p className="muted-copy">No full plot has been recorded yet.</p>}
           <h2>Major events</h2>
           <ol className="event-list">{session.majorEvents.map((event, index) => <li key={`${event}-${index}`}><span>{String(index + 1).padStart(2, "0")}</span><p>{event}</p></li>)}</ol>
           <h2>Handouts</h2>
@@ -176,6 +178,7 @@ function SessionEditor({ session, state, onClose, onSave }: { session?: Session;
         title: String(data.get("title") ?? "").trim(),
         date: String(data.get("date") ?? "").trim(),
         summary: String(data.get("summary") ?? "").trim(),
+        plot: String(data.get("plot") ?? "").trim(),
         majorEvents: String(data.get("majorEvents") ?? "").split("\n").map((value) => value.trim()).filter(Boolean),
         author: String(data.get("author") ?? "").trim(),
         updated: "Just now",
@@ -201,6 +204,7 @@ function SessionEditor({ session, state, onClose, onSave }: { session?: Session;
         <div className="form-grid"><Field label="Session number"><input name="number" type="number" min="1" required defaultValue={session?.number ?? Math.max(0, ...state.sessions.map((item) => item.number)) + 1} autoFocus /></Field><Field label="Date"><input name="date" required maxLength={100} defaultValue={session?.date} placeholder="29 August 2026" /></Field></div>
         <Field label="Title"><input name="title" required minLength={2} maxLength={160} defaultValue={session?.title} /></Field>
         <Field label="Summary"><textarea name="summary" required rows={6} maxLength={20_000} defaultValue={session?.summary} /></Field>
+        <Field label="Full plot" hint="A complete account of the session; Markdown is supported"><textarea name="plot" rows={12} maxLength={100_000} defaultValue={session?.plot} /></Field>
         <Field label="Major events" hint="One event per line"><textarea name="majorEvents" rows={6} maxLength={20_000} defaultValue={session?.majorEvents.join("\n")} /></Field>
         <div className="form-grid"><Field label="Recap author"><input name="author" required maxLength={100} defaultValue={session?.author ?? "Réka Varga"} /></Field><Field label="Visibility"><select name="visibility" defaultValue={session?.visibility ?? "shared"}><option value="shared">Shared</option><option value="private">Private</option></select></Field></div>
         <RelationshipPicker title="People" name="npcIds" options={state.npcs.map((npc) => ({ id: npc.id, label: npc.name }))} selected={session?.npcIds ?? []} />

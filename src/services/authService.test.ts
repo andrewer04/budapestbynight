@@ -66,6 +66,16 @@ function authSubscriptionClient(profileLoads: Map<string, Deferred<{ data: Table
 }
 
 describe("authService production hardening", () => {
+  it.each(["otp_disabled", "signup_disabled", "user_not_found"])("explains invite-only login for %s", async (code) => {
+    vi.stubEnv("VITE_SITE_URL", "http://127.0.0.1:5173");
+    supabaseMock.requireSupabase.mockReturnValue({ auth: {
+      signInWithOtp: vi.fn().mockResolvedValue({ error: { code, status: 422, message: "Signups not allowed for otp" } }),
+    } });
+    await expect(authService.signInWithMagicLink("uninvited@example.test")).rejects.toThrow(
+      "Sign-in is available only to invited accounts. Check your email address or ask an administrator for an invitation.",
+    );
+  });
+
   beforeEach(() => supabaseMock.requireSupabase.mockReset());
   afterEach(() => {
     vi.unstubAllEnvs();

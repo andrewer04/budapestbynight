@@ -118,6 +118,7 @@ const hu: Record<string, string> = {
   "Archived record": "Archivált rekord",
   "Chronicle record": "Krónikarekord",
   "What happened": "Mi történt",
+  "Full plot": "Teljes cselekmény",
   "Major events": "Főbb események",
   "Uploading…": "Feltöltés…",
   "Attach an image or PDF": "Kép vagy PDF csatolása",
