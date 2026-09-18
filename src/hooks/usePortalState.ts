@@ -3,15 +3,24 @@ import type { SharedSearchHit } from "../components/SearchPanel";
 import { useAuth } from "../context/AuthContext";
 import { useChronicleContext } from "../context/ChronicleContext";
 import type { MembershipRole } from "../lib/database.types";
-import { StaleWriteError } from "../lib/errors";
+import { StaleWriteError, type DataError } from "../lib/errors";
 import type {
   AttachmentRecord,
   ContentMetadata as DataMetadata,
+  LocationRecord,
   Membership,
+  NpcRecord,
   NoteLink,
+  QuestRecord,
+  SessionRecord,
   VersionStamp,
 } from "../lib/models";
 import type { Invitation } from "../services/membershipService";
+import { inventoryService } from "../services/inventoryService";
+import { noteService } from "../services/noteService";
+import { sessionService } from "../services/sessionService";
+import { questService } from "../services/questService";
+import { worldService, type WorldCollection } from "../services/worldService";
 import type {
   Attachment,
   Boon,
@@ -29,6 +38,7 @@ import type {
   WishlistItem,
 } from "../types";
 import { useActivity } from "./useActivity";
+import { useAsyncResource } from "./useAsyncResource";
 import { useBoons } from "./useBoons";
 import { useInventory } from "./useInventory";
 import { useMemberships } from "./useMemberships";
@@ -94,6 +104,8 @@ export interface PortalWorldActions {
   archiveRule(rule: HomebrewRule): Promise<void>;
   restoreRule(rule: HomebrewRule): Promise<void>;
 }
+
+export type PortalResource = "activity" | "boons" | "inventory" | "memberships" | "notes" | "quests" | "sessions" | "uploads" | "world";
 
 const EMPTY_CHRONICLE: ChronicleInfo = {
   id: "",
@@ -163,20 +175,178 @@ function attachmentParent(type: string): Attachment["parentType"] | null {
   return type === "session" || type === "quest" || type === "character" || type === "npc" || type === "location" ? type : null;
 }
 
-export function usePortalState() {
+export function usePortalState(resources?: ReadonlySet<PortalResource>, pathname = "/", routeSearch = "", currentSubjectId?: string) {
   const auth = useAuth();
   const chronicle = useChronicleContext();
-  const sessions = useSessions({ archived: "include" });
-  const quests = useQuests({ archived: "include" });
-  const notes = useNotes({ archived: "include" });
-  const inventory = useInventory({ archived: "include", scope: "all" });
-  const boons = useBoons({ archived: "include" });
-  const world = useWorld(true);
-  const uploads = useUploads(undefined, true);
-  const activity = useActivity(50);
-  const membershipResource = useMemberships();
+  const enabled = (resource: PortalResource) => !resources || resources.has(resource);
+  const routeParams = useMemo(() => new URLSearchParams(routeSearch), [routeSearch]);
+  const page = Math.max(0, Math.floor(Number(routeParams.get("page") ?? "1") || 1) - 1);
+  const pageSize = 25;
+  const offset = page * pageSize;
+  const archived = routeParams.get("archived") === "1" ? "only" as const : "exclude" as const;
+  const questOwner = routeParams.get("owner");
+  const sessionList = useSessions({ archived, limit: pageSize, offset }, enabled("sessions"));
+  const isQuestBoard = pathname === "/quests";
+  const questPage = (status: "upcoming" | "ongoing" | "completed") => Math.max(0, Math.floor(Number(routeParams.get(`${status}Page`) ?? "1") || 1) - 1);
+  const questFilters = { archived, limit: pageSize, owner: questOwner || undefined, query: routeParams.get("q") ?? undefined };
+  const questResource = useQuests({ ...questFilters, offset }, enabled("quests") && !isQuestBoard);
+  const upcomingQuests = useQuests({ ...questFilters, status: "upcoming", offset: questPage("upcoming") * pageSize }, enabled("quests") && isQuestBoard);
+  const ongoingQuests = useQuests({ ...questFilters, status: "ongoing", offset: questPage("ongoing") * pageSize }, enabled("quests") && isQuestBoard);
+  const completedQuests = useQuests({ ...questFilters, status: "completed", offset: questPage("completed") * pageSize }, enabled("quests") && isQuestBoard);
+  const questColumnResources = [upcomingQuests, ongoingQuests, completedQuests] as const;
+  const questList = isQuestBoard ? {
+    ...questResource,
+    data: questColumnResources.flatMap((resource) => resource.quests),
+    quests: questColumnResources.flatMap((resource) => resource.quests),
+    loading: questColumnResources.some((resource) => resource.loading),
+    refreshing: questColumnResources.some((resource) => resource.refreshing),
+    error: questColumnResources.find((resource) => resource.error)?.error ?? null,
+    hasMore: questColumnResources.some((resource) => resource.hasMore),
+    retry: async () => { await Promise.all(questColumnResources.map((resource) => resource.retry())); },
+  } : questResource;
+  const noteList = useNotes({ archived: routeParams.get("filter") === "archived" ? "only" : "exclude", limit: pageSize, offset, ownerId: auth.user?.id, query: routeParams.get("q") ?? undefined, pinned: routeParams.get("filter") === "pinned" ? true : undefined }, enabled("notes"));
+  const inventoryList = useInventory({ archived, limit: pageSize, offset, scope: pathname.startsWith("/my-space") ? "private" : "shared", ownerId: pathname.startsWith("/my-space") ? auth.user?.id : undefined, query: routeParams.get("q") ?? undefined, searchFields: pathname.startsWith("/my-space") ? "private" : "shared" }, enabled("inventory"));
+  const boonView = routeParams.get("view");
+  const boons = useBoons({ archived, limit: pageSize, offset, subjectId: boonView === "owed-by-me" || boonView === "owed-to-me" ? currentSubjectId : undefined, partyLabel: auth.profile?.displayName, party: boonView === "owed-by-me" ? "debtor" : boonView === "owed-to-me" ? "creditor" : undefined }, enabled("boons"));
+  const worldCollections = useMemo<readonly WorldCollection[] | undefined>(() => {
+    if (!resources) return undefined;
+    if (pathname === "/") return ["wishlist", "npcs", "locations"];
+    if (pathname.startsWith("/chronicle")) return ["npcs", "locations"];
+    if (pathname.startsWith("/coterie/characters/")) return ["subjects", "characters"];
+    if (pathname.startsWith("/coterie")) {
+      const tab = routeParams.get("tab") ?? "inventory";
+      if (tab === "boons") return ["subjects"];
+      if (tab === "characters") return ["subjects", "characters"];
+      if (tab === "wishlist") return ["wishlist"];
+      return [];
+    }
+    if (pathname.startsWith("/world/npcs/")) return ["locations"];
+    if (pathname.startsWith("/world/locations/")) return ["npcs"];
+    if (pathname.startsWith("/world")) {
+      const tab = routeParams.get("tab") ?? "npcs";
+      return tab === "locations" ? ["locations"] : tab === "rules" ? ["rules"] : ["npcs"];
+    }
+    if (pathname.startsWith("/admin/members")) return ["subjects", "characters"];
+    return undefined;
+  }, [pathname, resources, routeParams]);
+  const worldList = useWorld({ archived, collections: worldCollections, limit: pageSize, offset, query: routeParams.get("q") ?? undefined }, enabled("world"));
+  const uploads = useUploads(undefined, true, enabled("uploads"));
+  const activity = useActivity(50, enabled("activity"));
+  const membershipResource = useMemberships(enabled("memberships"));
   const sharedSearch = useSharedSearch();
   const privateSearch = usePrivateSearch();
+  const sessionDetailId = pathname.match(/^\/chronicle\/sessions\/([^/]+)$/)?.[1];
+  const characterDetailId = pathname.match(/^\/coterie\/characters\/([^/]+)$/)?.[1];
+  const npcDetailId = pathname.match(/^\/world\/npcs\/([^/]+)$/)?.[1];
+  const locationDetailId = pathname.match(/^\/world\/locations\/([^/]+)$/)?.[1];
+  const chronicleId = chronicle.activeChronicle?.id;
+  const sessionDetail = useAsyncResource(
+    (signal) => sessionDetailId ? sessionService.get(sessionDetailId, signal) : Promise.resolve(null),
+    null,
+    [sessionDetailId, chronicleId],
+    "sessions",
+    { enabled: Boolean(sessionDetailId && chronicleId), resourceKey: "session-detail", parameters: { id: sessionDetailId } },
+  );
+  const characterDetail = useAsyncResource(
+    (signal) => characterDetailId && chronicleId ? worldService.getCharacter(chronicleId, characterDetailId, signal) : Promise.resolve(null),
+    null,
+    [characterDetailId, chronicleId],
+    "world",
+    { enabled: Boolean(characterDetailId && chronicleId), resourceKey: "character-detail", parameters: { id: characterDetailId } },
+  );
+  const npcDetail = useAsyncResource(
+    (signal) => npcDetailId && chronicleId ? worldService.getNpc(chronicleId, npcDetailId, signal) : Promise.resolve(null),
+    null,
+    [npcDetailId, chronicleId],
+    "world",
+    { enabled: Boolean(npcDetailId && chronicleId), resourceKey: "npc-detail", parameters: { id: npcDetailId } },
+  );
+  const locationDetail = useAsyncResource(
+    (signal) => locationDetailId && chronicleId ? worldService.getLocation(chronicleId, locationDetailId, signal) : Promise.resolve(null),
+    null,
+    [locationDetailId, chronicleId],
+    "world",
+    { enabled: Boolean(locationDetailId && chronicleId), resourceKey: "location-detail", parameters: { id: locationDetailId } },
+  );
+  const relatedNpcIds = useMemo(() => [...new Set([
+    ...(sessionDetail.data?.npcIds ?? []),
+    ...(locationDetail.data?.npcIds ?? []),
+  ])], [locationDetail.data, sessionDetail.data]);
+  const relatedLocationIds = useMemo(() => [...new Set([
+    ...(sessionDetail.data?.locationIds ?? []),
+    ...(npcDetail.data?.locationIds ?? []),
+  ])], [npcDetail.data, sessionDetail.data]);
+  const relatedQuestIds = useMemo(() => [...new Set([
+    ...(sessionDetail.data?.questIds ?? []),
+    ...(npcDetail.data?.questIds ?? []),
+    ...(locationDetail.data?.questIds ?? []),
+  ])], [locationDetail.data, npcDetail.data, sessionDetail.data]);
+  const relatedSessionIds = useMemo(() => [...new Set([
+    ...(npcDetail.data?.sessionIds ?? []),
+    ...(locationDetail.data?.sessionIds ?? []),
+  ])], [locationDetail.data, npcDetail.data]);
+  const relatedNpcs = useAsyncResource<NpcRecord[]>(
+    (signal) => chronicleId ? worldService.getNpcsByIds(chronicleId, relatedNpcIds, signal) : Promise.resolve([]),
+    [],
+    [chronicleId, relatedNpcIds.join(",")],
+    "world",
+    { enabled: Boolean(chronicleId && relatedNpcIds.length), resourceKey: "related-npcs", parameters: { ids: relatedNpcIds } },
+  );
+  const relatedLocations = useAsyncResource<LocationRecord[]>(
+    (signal) => chronicleId ? worldService.getLocationsByIds(chronicleId, relatedLocationIds, signal) : Promise.resolve([]),
+    [],
+    [chronicleId, relatedLocationIds.join(",")],
+    "world",
+    { enabled: Boolean(chronicleId && relatedLocationIds.length), resourceKey: "related-locations", parameters: { ids: relatedLocationIds } },
+  );
+  const relatedQuests = useAsyncResource<QuestRecord[]>(
+    (signal) => chronicleId ? questService.getMany(chronicleId, relatedQuestIds, signal) : Promise.resolve([]),
+    [],
+    [chronicleId, relatedQuestIds.join(",")],
+    "quests",
+    { enabled: Boolean(chronicleId && relatedQuestIds.length), resourceKey: "related-quests", parameters: { ids: relatedQuestIds } },
+  );
+  const relatedSessions = useAsyncResource<SessionRecord[]>(
+    (signal) => chronicleId ? sessionService.getMany(chronicleId, relatedSessionIds, signal) : Promise.resolve([]),
+    [],
+    [chronicleId, relatedSessionIds.join(",")],
+    "sessions",
+    { enabled: Boolean(chronicleId && relatedSessionIds.length), resourceKey: "related-sessions", parameters: { ids: relatedSessionIds } },
+  );
+
+  const noteDetailId = pathname === "/my-space" ? routeParams.get("note") : null;
+  const noteDetail = useAsyncResource(
+    (signal) => chronicleId && noteDetailId ? noteService.get(chronicleId, noteDetailId, signal) : Promise.resolve(null),
+    null, [chronicleId, noteDetailId], "notes",
+    { enabled: Boolean(chronicleId && noteDetailId), resourceKey: "note-detail", parameters: { id: noteDetailId } },
+  );
+  const selectedRecordId = routeParams.get("record");
+  const selectedQuest = useAsyncResource(
+    async (signal) => chronicleId && selectedRecordId ? (await questService.getMany(chronicleId, [selectedRecordId], signal))[0] ?? null : null,
+    null, [chronicleId, selectedRecordId], "quests",
+    { enabled: Boolean(chronicleId && selectedRecordId && pathname === "/quests"), resourceKey: "quest-detail", parameters: { id: selectedRecordId } },
+  );
+  const selectedInventory = useAsyncResource(
+    (signal) => chronicleId && selectedRecordId ? inventoryService.get(chronicleId, selectedRecordId, signal) : Promise.resolve(null),
+    null, [chronicleId, selectedRecordId], "inventory",
+    { enabled: Boolean(chronicleId && selectedRecordId && pathname === "/coterie"), resourceKey: "inventory-detail", parameters: { id: selectedRecordId } },
+  );
+  const selectedRule = useAsyncResource(
+    (signal) => chronicleId && selectedRecordId ? worldService.getRule(chronicleId, selectedRecordId, signal) : Promise.resolve(null),
+    null, [chronicleId, selectedRecordId], "world",
+    { enabled: Boolean(chronicleId && selectedRecordId && pathname === "/world"), resourceKey: "rule-detail", parameters: { id: selectedRecordId } },
+  );
+  const inventory = { ...inventoryList, inventory: useMemo(() => mergeRecords(inventoryList.inventory, pathname === "/coterie" ? [selectedInventory.data] : []), [inventoryList.inventory, pathname, selectedInventory.data]) };
+  // Keep detail records outside paginated caches, including during refresh.
+  const sessions = { ...sessionList, sessions: useMemo(() => mergeRecords(sessionList.sessions, sessionDetailId ? [sessionDetail.data] : [], relatedSessions.data), [sessionList.sessions, sessionDetailId, sessionDetail.data, relatedSessions.data]) };
+  const quests = { ...questList, quests: useMemo(() => mergeRecords(questList.quests, relatedQuests.data, pathname === "/quests" ? [selectedQuest.data] : []), [questList.quests, relatedQuests.data, pathname, selectedQuest.data]) };
+  const notes = { ...noteList, notes: useMemo(() => mergeRecords(noteList.notes, noteDetailId ? [noteDetail.data] : []), [noteList.notes, noteDetailId, noteDetail.data]) };
+  const world = { ...worldList,
+    rules: useMemo(() => mergeRecords(worldList.rules, pathname === "/world" ? [selectedRule.data] : []), [worldList.rules, pathname, selectedRule.data]),
+    characters: useMemo(() => mergeRecords(worldList.characters, characterDetailId ? [characterDetail.data] : []), [worldList.characters, characterDetailId, characterDetail.data]),
+    npcs: useMemo(() => mergeRecords(worldList.npcs, npcDetailId ? [npcDetail.data] : [], relatedNpcs.data), [worldList.npcs, npcDetailId, npcDetail.data, relatedNpcs.data]),
+    locations: useMemo(() => mergeRecords(worldList.locations, locationDetailId ? [locationDetail.data] : [], relatedLocations.data), [worldList.locations, locationDetailId, locationDetail.data, relatedLocations.data]),
+  };
 
   const state = useMemo<ChronicleState>(() => {
     const active = chronicle.activeChronicle;
@@ -412,12 +582,39 @@ export function usePortalState() {
     },
   }), [auth.profile?.id, chronicle.retry, membershipResource.error, membershipResource.invitations, membershipResource.invite, membershipResource.loading, membershipResource.members, membershipResource.resend, membershipResource.retry, membershipResource.revoke, membershipResource.setRole]);
 
-  const retry = useCallback(async () => {
-    await Promise.all([chronicle.retry(), sessions.retry(), quests.retry(), notes.retry(), inventory.retry(), boons.retry(), world.retry(), uploads.retry(), activity.retry(), membershipResource.retry()]);
-  }, [activity.retry, boons.retry, chronicle.retry, inventory.retry, membershipResource.retry, notes.retry, quests.retry, sessions.retry, uploads.retry, world.retry]);
+  const retry = useCallback(async (recheckAccess = true) => {
+    const retries = [
+      ["sessions", sessions.retry], ["quests", quests.retry], ["notes", notes.retry], ["inventory", inventory.retry],
+      ["boons", boons.retry], ["world", world.retry], ["uploads", uploads.retry], ["activity", activity.retry],
+      ["memberships", membershipResource.retry],
+    ] as const;
+    await Promise.all([
+      ...(recheckAccess ? [chronicle.retry()] : []),
+      ...retries.filter(([resource]) => enabled(resource)).map(([, retryResource]) => retryResource()),
+      ...(noteDetailId ? [noteDetail.retry()] : []),
+      ...(selectedRecordId ? [pathname === "/quests" ? selectedQuest.retry() : pathname === "/coterie" ? selectedInventory.retry() : selectedRule.retry()] : []),
+      ...(sessionDetailId ? [sessionDetail.retry()] : []),
+      ...(characterDetailId ? [characterDetail.retry()] : []),
+      ...(npcDetailId ? [npcDetail.retry()] : []),
+      ...(locationDetailId ? [locationDetail.retry()] : []),
+      ...(relatedNpcIds.length ? [relatedNpcs.retry()] : []),
+      ...(relatedLocationIds.length ? [relatedLocations.retry()] : []),
+      ...(relatedQuestIds.length ? [relatedQuests.retry()] : []),
+      ...(relatedSessionIds.length ? [relatedSessions.retry()] : []),
+    ]);
+  }, [pathname, selectedRecordId, selectedQuest.retry, selectedInventory.retry, selectedRule.retry, activity.retry, boons.retry, characterDetail.retry, characterDetailId, chronicle.retry, inventory.retry, locationDetail.retry, locationDetailId, membershipResource.retry, noteDetail.retry, noteDetailId, notes.retry, npcDetail.retry, npcDetailId, quests.retry, relatedLocationIds.length, relatedLocations.retry, relatedNpcIds.length, relatedNpcs.retry, relatedQuestIds.length, relatedQuests.retry, relatedSessionIds.length, relatedSessions.retry, resources, sessionDetail.retry, sessionDetailId, sessions.retry, uploads.retry, world.retry]);
 
-  const firstError = auth.error ?? chronicle.error ?? sessions.error ?? quests.error ?? notes.error ?? inventory.error ?? boons.error ?? world.error ?? uploads.error ?? activity.error;
-  const loading = auth.status === "loading" || chronicle.status === "loading" || sessions.loading || quests.loading || notes.loading || inventory.loading || boons.loading || world.loading || uploads.loading || activity.loading;
+  const resourceStates = { sessions, quests, notes, inventory, boons, world, uploads, activity, memberships: membershipResource };
+  const firstResourceError = (Object.entries(resourceStates) as Array<[PortalResource, { error: DataError | null }]>)
+    .find(([resource, state]) => enabled(resource) && state.error)?.[1].error;
+  const firstDetailError = selectedQuest.error ?? selectedInventory.error ?? selectedRule.error ?? noteDetail.error ?? sessionDetail.error ?? characterDetail.error ?? npcDetail.error ?? locationDetail.error ??
+    relatedNpcs.error ?? relatedLocations.error ?? relatedQuests.error ?? relatedSessions.error;
+  const firstError = auth.error ?? chronicle.error ?? firstDetailError ?? firstResourceError;
+  const loading = auth.status === "loading" || chronicle.status === "loading" ||
+    selectedQuest.loading || selectedInventory.loading || selectedRule.loading ||
+    noteDetail.loading || sessionDetail.loading || characterDetail.loading || npcDetail.loading || locationDetail.loading ||
+    relatedNpcs.loading || relatedLocations.loading || relatedQuests.loading || relatedSessions.loading ||
+    (Object.entries(resourceStates) as Array<[PortalResource, { loading: boolean }]>).some(([resource, state]) => enabled(resource) && state.loading);
 
   return {
     state,
@@ -431,7 +628,40 @@ export function usePortalState() {
     worldActions,
     memberships,
     searchShared,
+    queryStates: {
+      sessions: { loading: sessions.loading, error: sessions.error?.message ?? null, retry: sessions.retry },
+      quests: { loading: quests.loading, error: quests.error?.message ?? null, retry: quests.retry },
+      notes: { loading: notes.loading, error: notes.error?.message ?? null, retry: notes.retry },
+      inventory: { loading: inventory.loading, error: inventory.error?.message ?? null, retry: inventory.retry },
+      boons: { loading: boons.loading, error: boons.error?.message ?? null, retry: boons.retry },
+      world: { loading: world.loading, error: world.error?.message ?? null, retry: world.retry },
+      activity: { loading: activity.loading, error: activity.error?.message ?? null, retry: activity.retry },
+    },
+    page: {
+      index: page,
+      hasMore: pathname.startsWith("/chronicle") ? sessions.hasMore
+        : pathname.startsWith("/quests") ? false
+          : pathname.startsWith("/coterie") ? (routeParams.get("tab") === "boons" ? boons.hasMore
+            : (routeParams.get("tab") ?? "inventory") === "inventory" ? inventory.hasMore
+              : world.hasMore)
+            : pathname.startsWith("/my-space") ? (routeParams.get("tab") === "inventory" ? inventory.hasMore : notes.hasMore)
+              : pathname.startsWith("/world") || pathname.startsWith("/admin") || pathname.startsWith("/coterie") ? world.hasMore
+                : false,
+    },
+    questPages: {
+      upcoming: { index: questPage("upcoming"), hasMore: upcomingQuests.hasMore },
+      ongoing: { index: questPage("ongoing"), hasMore: ongoingQuests.hasMore },
+      completed: { index: questPage("completed"), hasMore: completedQuests.hasMore },
+    },
   };
 }
 
 export type PortalStateResult = ReturnType<typeof usePortalState>;
+
+function mergeRecords<T extends { id: string; revision: number }>(...groups: Array<readonly (T | null)[]>): T[] {
+  const records = new Map<string, T>();
+  for (const group of groups) for (const record of group) {
+    if (record && (!records.has(record.id) || records.get(record.id)!.revision <= record.revision)) records.set(record.id, record);
+  }
+  return [...records.values()];
+}

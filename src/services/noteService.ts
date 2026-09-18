@@ -1,5 +1,5 @@
 import type { Json, Tables, TablesInsert, TablesUpdate } from "../lib/database.types";
-import type { ArchiveFilter, NoteLink, NoteRecord, PageOptions, VersionStamp } from "../lib/models";
+import type { ArchiveFilter, NoteLink, NoteRecord, PageOptions, PageResult, VersionStamp } from "../lib/models";
 import { StaleWriteError } from "../lib/errors";
 import { isDemoMode, requireSupabase } from "../lib/supabase";
 import { normalizeTags, requireText } from "../lib/validation";
@@ -10,6 +10,7 @@ import {
   matchesVersion,
   nextVersion,
   paginate,
+  toPageResult,
   requireAggregateRow,
   requireUpdatedRow,
   uniqueIds,
@@ -17,6 +18,8 @@ import {
 } from "./serviceUtils";
 
 export interface NoteListOptions extends PageOptions, ArchiveFilter {
+  ownerId?: string;
+  query?: string;
   pinned?: boolean;
 }
 
@@ -43,7 +46,12 @@ export const noteService = {
     if (isDemoMode) {
       let records = filterArchive(getDemoState().notes.filter((note) => note.chronicleId === chronicleId), options.archived);
       if (options.pinned !== undefined) records = records.filter((note) => note.pinned === options.pinned);
-      records = [...records].sort((left, right) => Number(right.pinned) - Number(left.pinned) || right.updatedAt.localeCompare(left.updatedAt));
+      if (options.ownerId) records = records.filter((note) => note.ownerId === options.ownerId);
+      if (options.query?.trim()) {
+        const terms = options.query.trim().toLocaleLowerCase().split(/\s+/);
+        records = records.filter((note) => terms.every((term) => [note.title, note.body, ...note.tags].join(" ").toLocaleLowerCase().includes(term)));
+      }
+      records = [...records].sort((left, right) => Number(right.pinned) - Number(left.pinned) || right.updatedAt.localeCompare(left.updatedAt) || left.id.localeCompare(right.id));
       return paginate(records, options.limit, options.offset);
     }
 
@@ -51,13 +59,29 @@ export const noteService = {
     let query = client.from("private_notes").select("*").eq("chronicle_id", chronicleId);
     if (options.archived !== "include") query = options.archived === "only" ? query.not("archived_at", "is", null) : query.is("archived_at", null);
     if (options.pinned !== undefined) query = query.eq("pinned", options.pinned);
-    query = query.order("pinned", { ascending: false }).order("updated_at", { ascending: false });
+    if (options.ownerId) query = query.eq("owner_id", options.ownerId);
+    if (options.query?.trim()) query = query.textSearch("private_search_vector", options.query.trim(), { config: "simple", type: "websearch" });
+    query = query.order("pinned", { ascending: false }).order("updated_at", { ascending: false }).order("id", { ascending: true });
     if (options.limit !== undefined || options.offset !== undefined) {
       const offset = options.offset ?? 0;
       query = query.range(offset, offset + Math.min(options.limit ?? 100, 200) - 1);
     }
+    if (options.signal) query = query.abortSignal(options.signal);
     const rows = unwrap(await query, "Could not load private notes.");
     return attachNoteLinks(rows, chronicleId);
+  },
+
+  async listPage(chronicleId: string, options: NoteListOptions = {}): Promise<PageResult<NoteRecord>> {
+    const pageSize = Math.min(Math.max(1, options.limit ?? 25), 100);
+    return toPageResult(await noteService.list(chronicleId, { ...options, limit: pageSize + 1 }), pageSize);
+  },
+
+  async get(chronicleId: string, noteId: string, signal?: AbortSignal): Promise<NoteRecord | null> {
+    if (isDemoMode) return getDemoState().notes.find((note) => note.chronicleId === chronicleId && note.id === noteId) ?? null;
+    let query = requireSupabase().from("private_notes").select("*").eq("chronicle_id", chronicleId).eq("id", noteId);
+    if (signal) query = query.abortSignal(signal);
+    const row = unwrap(await query.maybeSingle(), "Could not load private note.");
+    return row ? (await attachNoteLinks([row], chronicleId))[0] ?? null : null;
   },
 
   async create(input: NoteInput): Promise<NoteRecord> {

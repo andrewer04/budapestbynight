@@ -38,11 +38,11 @@ To exercise the UI without Docker or credentials, set `VITE_DEMO_MODE=true` in `
 |---|---|
 | `VITE_SUPABASE_URL` | Public Supabase project URL |
 | `VITE_SUPABASE_ANON_KEY` | Public anon key; RLS remains the authorization boundary |
-| `VITE_SITE_URL` | Magic-link callback origin |
+| `VITE_SITE_URL` | Exact local/production callback origin; Vercel Preview derives this from its branch/deployment URL |
 | `VITE_DEMO_MODE` | Local-only in-memory adapter; must be `false` in production |
 | `VITE_DEFAULT_LOCALE` | UI locale for the deployment; defaults to `hu` and is not user-selectable |
 
-The browser must never receive the service-role key. The invite Edge Function reads `SUPABASE_SERVICE_ROLE_KEY` only from Supabase function secrets.
+The browser must never receive the service-role key. The invite Edge Function reads `SUPABASE_SERVICE_ROLE_KEY` only from Supabase function secrets. Every Vercel Preview must use a separate preview Supabase project; see the deployment guide for the scoped preview redirect and Edge Function origin settings.
 
 ## Verification
 

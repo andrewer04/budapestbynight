@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import {
+  createBrowserOriginPolicy,
   isLocalSupabaseBackend,
-  isLoopbackHostname,
 } from "../_shared/deployment.ts";
 
 interface JsonError {
@@ -53,40 +53,22 @@ const BLOCKED_EXTENSION_SEGMENTS = new Set([
   "py", "scr", "sh", "svg", "vbe", "vbs", "wasm", "wsf",
 ]);
 
-const configuredOrigins = (Deno.env.get("ALLOWED_ORIGINS") ?? "")
-  .split(",")
-  .map((origin) => origin.trim())
-  .filter(Boolean);
-const siteOrigin = (() => {
-  try {
-    return new URL(SITE_URL).origin;
-  } catch {
-    return "";
-  }
-})();
 const isLocalBackend = isLocalSupabaseBackend(SUPABASE_URL);
-const isLoopbackOrigin = (origin: string): boolean => {
-  try {
-    return isLoopbackHostname(new URL(origin).hostname);
-  } catch {
-    return false;
-  }
-};
-const allowedOrigins = new Set([
-  ...(siteOrigin && (isLocalBackend || !isLoopbackOrigin(siteOrigin)) ? [siteOrigin] : []),
-  ...(isLocalBackend ? ["http://localhost:5173", "http://127.0.0.1:5173"] : []),
-  ...configuredOrigins,
-]);
+const originPolicy = createBrowserOriginPolicy({
+  supabaseUrl: SUPABASE_URL,
+  siteUrl: SITE_URL,
+  allowedOrigins: Deno.env.get("ALLOWED_ORIGINS") ?? "",
+  previewHostnamePattern: Deno.env.get("VERCEL_PREVIEW_HOST_PATTERN") ?? "",
+});
 
 function isOriginAllowed(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  return origin === null || allowedOrigins.has(origin);
+  return originPolicy.isAllowed(request.headers.get("origin"));
 }
 
 function corsHeaders(request: Request): Record<string, string> {
-  const origin = request.headers.get("origin") ?? "";
+  const origin = originPolicy.corsOrigin(request.headers.get("origin"));
   return {
-    ...(allowedOrigins.has(origin) ? { "Access-Control-Allow-Origin": origin } : {}),
+    ...(origin ? { "Access-Control-Allow-Origin": origin } : {}),
     "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Access-Control-Max-Age": "86400",

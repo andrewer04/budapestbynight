@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import { Component, type ErrorInfo, type PropsWithChildren, type ReactNode } from "react";
 import { ErrorState } from "./ui";
 
@@ -21,7 +22,7 @@ export class ErrorBoundary extends Component<PropsWithChildren, ErrorBoundarySta
 
   render(): ReactNode {
     if (this.state.error) {
-      return <main><ErrorState title="The portal encountered an unexpected error" message={this.state.error.message || "Reload the portal and try again."} onRetry={this.retry} /></main>;
+      return <main><ErrorState title={t("The portal encountered an unexpected error")} message={this.state.error.message || t("Reload the portal and try again.")} onRetry={this.retry} /></main>;
     }
     return this.props.children;
   }

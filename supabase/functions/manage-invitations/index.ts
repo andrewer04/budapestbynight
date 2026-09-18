@@ -1,7 +1,8 @@
 import { createClient } from "@supabase/supabase-js";
 import {
+  callbackUrlForRequest,
+  createBrowserOriginPolicy,
   isLocalSupabaseBackend,
-  isLoopbackHostname,
   validatedInviteRedirect,
 } from "../_shared/deployment.ts";
 
@@ -49,35 +50,21 @@ const APP_ROLES = new Set<AppRole>([
   "administrator",
 ]);
 
-const configuredOrigins = (Deno.env.get("ALLOWED_ORIGINS") ?? "")
-  .split(",")
-  .map((origin) => origin.trim())
-  .filter(Boolean);
-const siteOrigin = (() => {
-  return isRedirectConfigured ? redirectUrl?.origin ?? "" : "";
-})();
-const isLoopbackOrigin = (origin: string): boolean => {
-  try {
-    return isLoopbackHostname(new URL(origin).hostname);
-  } catch {
-    return false;
-  }
-};
-const allowedOrigins = new Set([
-  ...(siteOrigin && (isLocalBackend || !isLoopbackOrigin(siteOrigin)) ? [siteOrigin] : []),
-  ...(isLocalBackend ? ["http://localhost:5173", "http://127.0.0.1:5173"] : []),
-  ...configuredOrigins,
-]);
+const originPolicy = createBrowserOriginPolicy({
+  supabaseUrl: SUPABASE_URL,
+  siteUrl: redirectUrl?.origin,
+  allowedOrigins: Deno.env.get("ALLOWED_ORIGINS") ?? "",
+  previewHostnamePattern: Deno.env.get("VERCEL_PREVIEW_HOST_PATTERN") ?? "",
+});
 
 function isOriginAllowed(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  return origin === null || allowedOrigins.has(origin);
+  return originPolicy.isAllowed(request.headers.get("origin"));
 }
 
 function corsHeaders(request: Request): Record<string, string> {
-  const origin = request.headers.get("origin") ?? "";
+  const origin = originPolicy.corsOrigin(request.headers.get("origin"));
   return {
-    ...(allowedOrigins.has(origin) ? { "Access-Control-Allow-Origin": origin } : {}),
+    ...(origin ? { "Access-Control-Allow-Origin": origin } : {}),
     "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Access-Control-Max-Age": "86400",
@@ -147,7 +134,8 @@ Deno.serve(async (request: Request): Promise<Response> => {
     return fail(request, 405, "method_not_allowed", "Use POST for this endpoint.");
   }
 
-  if (!SUPABASE_URL || !PUBLIC_KEY || !SERVICE_KEY || !isRedirectConfigured) {
+  const invitationRedirect = callbackUrlForRequest(request.headers.get("origin"), originPolicy, redirectUrl);
+  if (!SUPABASE_URL || !PUBLIC_KEY || !SERVICE_KEY || !isRedirectConfigured || !invitationRedirect) {
     return fail(request, 500, "server_misconfigured", "Invitation service is not configured.");
   }
 
@@ -283,7 +271,7 @@ Deno.serve(async (request: Request): Promise<Response> => {
     // GoTrue rejects it with signup_disabled even when user creation is false.
     let invitedUserId = reservedRecipient.invited_user_id as string | null;
     const inviteResult = await adminClient.auth.admin.inviteUserByEmail(email, {
-      redirectTo: INVITE_REDIRECT_URL,
+      redirectTo: invitationRedirect,
       data: {
         chronicle_id: body.chronicleId,
         chronicle_role: role,

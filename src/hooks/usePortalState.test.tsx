@@ -1,12 +1,17 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../context/AuthContext";
 import { ChronicleProvider } from "../context/ChronicleContext";
 import { useChronicleContext } from "../context/ChronicleContext";
 import { StaleWriteError } from "../lib/errors";
 import { chronicleService } from "../services/chronicleService";
 import { DEMO_CHRONICLE_ID, getDemoState, resetDemoState, updateDemoState } from "../services/demoStore";
+import { queryClient } from "../lib/queryClient";
+import { noteService } from "../services/noteService";
+import { inventoryService } from "../services/inventoryService";
+import { worldService } from "../services/worldService";
+import { boonService } from "../services/boonService";
 import { sessionService } from "../services/sessionService";
 import type { Session } from "../types";
 import { usePortalState } from "./usePortalState";
@@ -71,11 +76,14 @@ describe("usePortalState demo integration", () => {
 
     saved = result.current.state.sessions.find((session) => session.id === saved.id)!;
     await act(async () => { await result.current.sessionActions.archive(saved); });
-    await waitFor(() => expect(result.current.state.sessions.find((session) => session.id === saved.id)?.archivedAt).toBeTruthy());
+    await waitFor(() => expect(result.current.state.sessions.some((session) => session.id === saved.id)).toBe(false));
 
-    saved = result.current.state.sessions.find((session) => session.id === saved.id)!;
-    await act(async () => { await result.current.sessionActions.restore(saved); });
-    await waitFor(() => expect(result.current.state.sessions.find((session) => session.id === saved.id)?.archivedAt).toBeNull());
+    const archivedView = renderHook(() => usePortalState(undefined, "/chronicle", "archived=1"), { wrapper: Providers });
+    await waitFor(() => expect(archivedView.result.current.loading).toBe(false));
+    const archived = archivedView.result.current.state.sessions.find((session) => session.id === saved.id)!;
+    expect(archived.archivedAt).toBeTruthy();
+    await act(async () => { await archivedView.result.current.sessionActions.restore(archived); });
+    await waitFor(() => expect(getDemoState().sessions.find((session) => session.id === saved.id)?.archivedAt).toBeNull());
   });
 
   it("keeps private inventory out of shared search and persists demo invitations", async () => {
@@ -173,5 +181,80 @@ describe("usePortalState demo integration", () => {
     })).rejects.toBeInstanceOf(StaleWriteError);
     expect(getDemoState().sessions.some((session) => session.id === removedSession.id)).toBe(false);
     expect(getDemoState().sessions.some((session) => session.title === "This must not become a duplicate")).toBe(false);
+  });
+});
+
+describe("paginated detail isolation", () => {
+  beforeEach(() => { resetDemoState(); queryClient.clear(); });
+
+  it("retains an off-page session when the list resolves later and refreshes", async () => {
+    const detail = getDemoState().sessions[0]!;
+    let finish!: (value: { items: typeof detail[]; hasMore: boolean }) => void;
+    const request = new Promise<{ items: typeof detail[]; hasMore: boolean }>((resolve) => { finish = resolve; });
+    const list = vi.spyOn(sessionService, "listPage").mockReturnValue(request);
+    const rendered = renderHook(() => usePortalState(new Set(["sessions"]), "/chronicle/sessions/" + detail.id), { wrapper: Providers });
+    await waitFor(() => expect(rendered.result.current.state.sessions.some((record) => record.id === detail.id)).toBe(true));
+    await act(async () => { finish({ items: [], hasMore: true }); await request; });
+    await waitFor(() => expect(rendered.result.current.loading).toBe(false));
+    expect(rendered.result.current.state.sessions.some((record) => record.id === detail.id)).toBe(true);
+    list.mockResolvedValue({ items: [], hasMore: true });
+    await act(async () => { await queryClient.invalidateQueries({ predicate: (query) => query.queryKey[4] === "sessions" }); });
+    expect(rendered.result.current.state.sessions.some((record) => record.id === detail.id)).toBe(true);
+    expect(queryClient.getQueriesData<{ items: unknown[] }>({ predicate: (query) => query.queryKey[4] === "sessions" })[0]?.[1]?.items).toEqual([]);
+    list.mockRestore();
+  });
+
+  it("loads an archived note directly even when active page one excludes it", async () => {
+    const note = { ...getDemoState().notes[0]!, archivedAt: "2026-09-01T00:00:00Z" };
+    updateDemoState("notes", (state) => ({ ...state, notes: [note] }));
+    const rendered = renderHook(() => usePortalState(new Set(["notes"]), "/my-space", "note=" + note.id), { wrapper: Providers });
+    await waitFor(() => expect(rendered.result.current.state.notes.find((record) => record.id === note.id)?.archivedAt).toBe(note.archivedAt));
+  });
+
+  it("filters private records before taking a page", async () => {
+    const note = getDemoState().notes[0]!;
+    const item = getDemoState().inventory.find((record) => record.visibility === "private")!;
+    updateDemoState("notes", (state) => ({ ...state, notes: Array.from({ length: 40 }, (_, index) => ({ ...note, id: "note-" + index, title: index === 39 ? "needle" : "ordinary", pinned: false })) }));
+    updateDemoState("inventory", (state) => ({ ...state, inventory: Array.from({ length: 40 }, (_, index) => ({ ...item, id: "item-" + index, name: index === 39 ? "needle" : "ordinary" })) }));
+    expect((await noteService.listPage(DEMO_CHRONICLE_ID, { query: "needle", ownerId: note.ownerId!, limit: 25 })).items.map((record) => record.id)).toEqual(["note-39"]);
+    expect((await inventoryService.listPage(DEMO_CHRONICLE_ID, { query: "needle", ownerId: item.ownerId!, scope: "private", limit: 25 })).items.map((record) => record.id)).toEqual(["item-39"]);
+  });
+});
+
+
+describe("review regressions", () => {
+  beforeEach(() => { resetDemoState(); queryClient.clear(); });
+
+  it("finds shared inventory and debtor records beyond the unfiltered first page", async () => {
+    const base = getDemoState().inventory[0]!;
+    updateDemoState("inventory", (state) => ({ ...state, inventory: Array.from({ length: 40 }, (_, i) => ({ ...base, id: `item-${i}`, visibility: i < 30 ? "private" : "shared", holder: i === 39 ? "needle holder" : "ordinary" })) }));
+    const portal = renderHook(() => usePortalState(new Set(["inventory"]), "/coterie", "tab=inventory&q=needle"), { wrapper: Providers });
+    await waitFor(() => expect(portal.result.current.state.inventory.map((item) => item.id)).toEqual(["item-39"]));
+    const boon = getDemoState().boons[0]!;
+    updateDemoState("boons", (state) => ({ ...state, boons: Array.from({ length: 40 }, (_, i) => ({ ...boon, id: `boon-${i}`, debtorSubjectId: i === 39 ? "mine" : "other", creditorSubjectId: "someone" })) }));
+    expect((await boonService.listPage(DEMO_CHRONICLE_ID, { subjectId: "mine", party: "debtor", limit: 25 })).items.map((item) => item.id)).toEqual(["boon-39"]);
+    expect((await boonService.listPage(DEMO_CHRONICLE_ID, { subjectId: "mine", party: "creditor", limit: 25 })).items).toEqual([]);
+  });
+
+  it.each(["quest", "inventory", "rule"] as const)("loads an off-page %s selected by a search URL", async (kind) => {
+    const current = getDemoState();
+    updateDemoState("quests", (state) => ({ ...state, quests: Array.from({ length: 40 }, (_, i) => ({ ...current.quests[0]!, id: `quest-${String(i).padStart(2, "0")}` })) }));
+    updateDemoState("inventory", (state) => ({ ...state, inventory: Array.from({ length: 40 }, (_, i) => ({ ...current.inventory[0]!, visibility: "shared", id: `inventory-${String(i).padStart(2, "0")}` })) }));
+    updateDemoState("world", (state) => ({ ...state, rules: Array.from({ length: 40 }, (_, i) => ({ ...current.rules[0]!, id: `rule-${String(i).padStart(2, "0")}` })) }));
+    const resource = kind === "quest" ? "quests" : kind === "inventory" ? "inventory" : "world";
+    const route = kind === "quest" ? "/quests" : kind === "inventory" ? "/coterie" : "/world";
+    const portal = renderHook(() => usePortalState(new Set([resource]), route, `tab=${kind === "rule" ? "rules" : "inventory"}&record=${kind}-39`), { wrapper: Providers });
+    const records = () => kind === "quest" ? portal.result.current.state.quests : kind === "inventory" ? portal.result.current.state.inventory : portal.result.current.state.rules;
+    await waitFor(() => expect(records().some((record) => record.id === `${kind}-39`)).toBe(true));
+  });
+
+  it("keeps a successful NPC save and its revision when the following refresh fails", async () => {
+    const portal = renderHook(() => usePortalState(new Set(["world"]), "/world"), { wrapper: Providers });
+    await waitFor(() => expect(portal.result.current.state.npcs.length).toBeGreaterThan(0));
+    const npc = portal.result.current.state.npcs[0]!;
+    vi.spyOn(worldService, "list").mockRejectedValue(new Error("Refresh unavailable"));
+    await act(async () => { await portal.result.current.worldActions.saveNpc({ ...npc, name: "Saved name" }); });
+    await waitFor(() => expect(portal.result.current.state.npcs.find((record) => record.id === npc.id)?.name).toBe("Saved name"));
+    expect(portal.result.current.state.npcs.find((record) => record.id === npc.id)?.revision).toBe(npc.revision! + 1);
   });
 });

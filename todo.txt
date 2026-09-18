@@ -1,0 +1,7 @@
+Chronicle page refactor:
+- Sessions grid should fill the whole page, the "story so far" section should go under the "Story so far" tab.
+- The title of the sessions grid should be Sessions instead of Session archive.
+- The archived sessions switch should be a switch not a tab. Under the Quest page, the archived quests switch is a good solution, copy that.
+
+Coterie page rafactor:
+- Move the characters tab into the World page.

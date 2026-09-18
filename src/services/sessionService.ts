@@ -1,5 +1,5 @@
 import type { ContentVisibility, Json, Tables, TablesInsert, TablesUpdate } from "../lib/database.types";
-import type { ArchiveFilter, PageOptions, SessionRecord, VersionStamp } from "../lib/models";
+import type { ArchiveFilter, PageOptions, PageResult, SessionRecord, VersionStamp } from "../lib/models";
 import { StaleWriteError } from "../lib/errors";
 import { isDemoMode, requireSupabase } from "../lib/supabase";
 import { requireText } from "../lib/validation";
@@ -10,6 +10,7 @@ import {
   matchesVersion,
   nextVersion,
   paginate,
+  toPageResult,
   readStringArray,
   requireAggregateRow,
   requireUpdatedRow,
@@ -54,8 +55,9 @@ export interface SessionPatch {
 export const sessionService = {
   async list(chronicleId: string, options: SessionListOptions = {}): Promise<SessionRecord[]> {
     if (isDemoMode) {
-      const records = getDemoState().sessions.filter((session) => session.chronicleId === chronicleId);
-      return paginate(filterArchive(records, options.archived), options.limit, options.offset);
+      const records = [...filterArchive(getDemoState().sessions.filter((session) => session.chronicleId === chronicleId), options.archived)]
+        .sort((left, right) => right.number - left.number || left.id.localeCompare(right.id));
+      return paginate(records, options.limit, options.offset);
     }
 
     const client = requireSupabase();
@@ -63,24 +65,41 @@ export const sessionService = {
     if (options.archived !== "include") {
       query = options.archived === "only" ? query.not("archived_at", "is", null) : query.is("archived_at", null);
     }
-    query = query.order("session_number", { ascending: false });
+    query = query.order("session_number", { ascending: false }).order("id", { ascending: true });
     if (options.limit !== undefined || options.offset !== undefined) {
       const offset = options.offset ?? 0;
       query = query.range(offset, offset + Math.min(options.limit ?? 100, 200) - 1);
     }
 
+    if (options.signal) query = query.abortSignal(options.signal);
     const rows = unwrap(await query, "Could not load sessions.");
     return attachSessionLinks(rows, chronicleId);
   },
 
-  async get(sessionId: string): Promise<SessionRecord> {
+  async listPage(chronicleId: string, options: SessionListOptions = {}): Promise<PageResult<SessionRecord>> {
+    const pageSize = Math.min(Math.max(1, options.limit ?? 25), 100);
+    return toPageResult(await sessionService.list(chronicleId, { ...options, limit: pageSize + 1 }), pageSize);
+  },
+
+  async getMany(chronicleId: string, sessionIds: readonly string[], signal?: AbortSignal): Promise<SessionRecord[]> {
+    const ids = [...new Set(sessionIds)].filter(Boolean);
+    if (!ids.length) return [];
+    if (isDemoMode) return getDemoState().sessions.filter((session) => session.chronicleId === chronicleId && ids.includes(session.id));
+    let query = requireSupabase().from("sessions").select("*").eq("chronicle_id", chronicleId).in("id", ids).order("session_number", { ascending: false }).order("id");
+    if (signal) query = query.abortSignal(signal);
+    return attachSessionLinks(unwrap(await query, "Could not load related sessions."), chronicleId);
+  },
+
+  async get(sessionId: string, signal?: AbortSignal): Promise<SessionRecord> {
     if (isDemoMode) {
       const record = getDemoState().sessions.find((session) => session.id === sessionId);
       if (!record) throw new Error("Session not found.");
       return record;
     }
+    let query = requireSupabase().from("sessions").select("*").eq("id", sessionId);
+    if (signal) query = query.abortSignal(signal);
     const row = unwrap(
-      await requireSupabase().from("sessions").select("*").eq("id", sessionId).single(),
+      await query.single(),
       "Could not load the session.",
     );
     return (await attachSessionLinks([row], row.chronicle_id))[0] as SessionRecord;

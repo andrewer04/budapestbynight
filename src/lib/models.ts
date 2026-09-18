@@ -234,6 +234,12 @@ export interface ActivityRecord {
 export interface PageOptions {
   limit?: number;
   offset?: number;
+  signal?: AbortSignal;
+}
+
+export interface PageResult<T> {
+  items: T[];
+  hasMore: boolean;
 }
 
 export interface ArchiveFilter {

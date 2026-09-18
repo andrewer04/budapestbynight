@@ -1,6 +1,6 @@
 import type { ContentVisibility, Tables, TablesInsert } from "../lib/database.types";
 import type { AttachmentRecord, VersionStamp } from "../lib/models";
-import { DataError, toFunctionDataError, validationError } from "../lib/errors";
+import { DataError, toDataError, toFunctionDataError, validationError } from "../lib/errors";
 import { isDemoMode, requireSupabase } from "../lib/supabase";
 import { validateUpload } from "../utils/uploads";
 import { getDemoState, updateDemoState } from "./demoStore";
@@ -37,7 +37,7 @@ const BUCKET_BY_KIND = {
 const demoUploadFiles = new Map<string, Blob>();
 
 export const uploadService = {
-  async list(chronicleId: string, parent?: AttachmentParent, includeArchived = false): Promise<AttachmentRecord[]> {
+  async list(chronicleId: string, parent?: AttachmentParent, includeArchived = false, signal?: AbortSignal): Promise<AttachmentRecord[]> {
     if (isDemoMode) {
       return getDemoState().attachments.filter((attachment) =>
         attachment.chronicleId === chronicleId &&
@@ -49,7 +49,27 @@ export const uploadService = {
     let query = client.from("attachments").select("*").eq("chronicle_id", chronicleId).eq("upload_status", "ready");
     if (!includeArchived) query = query.is("archived_at", null);
     if (parent) query = query.eq(parentColumn(parent.type), parent.id);
+    if (signal) query = query.abortSignal(signal);
     return unwrap(await query.order("created_at", { ascending: false }), "Could not load attachments.").map(mapAttachment);
+  },
+
+  async findByStoragePath(chronicleId: string, storagePath: string, signal?: AbortSignal): Promise<AttachmentRecord | null> {
+    if (isDemoMode) {
+      return getDemoState().attachments.find((record) =>
+        record.chronicleId === chronicleId && record.storagePath === storagePath && !record.archivedAt
+      ) ?? null;
+    }
+    let query = requireSupabase()
+      .from("attachments")
+      .select("*")
+      .eq("chronicle_id", chronicleId)
+      .eq("storage_path", storagePath)
+      .eq("upload_status", "ready")
+      .is("archived_at", null)
+    if (signal) query = query.abortSignal(signal);
+    const result = await query.maybeSingle();
+    if (result.error) throw toDataError(result.error, "Could not load the profile image.");
+    return result.data ? mapAttachment(result.data) : null;
   },
 
   async upload(input: UploadInput): Promise<AttachmentRecord> {

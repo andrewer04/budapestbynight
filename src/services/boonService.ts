@@ -1,5 +1,5 @@
 import type { ContentVisibility, Tables, TablesInsert, TablesUpdate } from "../lib/database.types";
-import type { ArchiveFilter, BoonRecord, PageOptions, VersionStamp } from "../lib/models";
+import type { ArchiveFilter, BoonRecord, PageOptions, PageResult, VersionStamp } from "../lib/models";
 import { StaleWriteError, validationError } from "../lib/errors";
 import { isDemoMode, requireSupabase } from "../lib/supabase";
 import { requireText } from "../lib/validation";
@@ -10,6 +10,7 @@ import {
   matchesVersion,
   nextVersion,
   paginate,
+  toPageResult,
   requireUpdatedRow,
   unwrap,
 } from "./serviceUtils";
@@ -17,6 +18,8 @@ import {
 export interface BoonListOptions extends PageOptions, ArchiveFilter {
   status?: BoonRecord["status"];
   subjectId?: string;
+  party?: "debtor" | "creditor";
+  partyLabel?: string;
 }
 
 export interface BoonInput {
@@ -39,12 +42,19 @@ export interface BoonInput {
 
 export type BoonPatch = Partial<Omit<BoonInput, "chronicleId" | "createdBy">>;
 
+export interface BoonCounts {
+  owedBySubject: number;
+  owedToSubject: number;
+}
+
 export const boonService = {
   async list(chronicleId: string, options: BoonListOptions = {}): Promise<BoonRecord[]> {
     if (isDemoMode) {
       let records = filterArchive(getDemoState().boons.filter((boon) => boon.chronicleId === chronicleId), options.archived);
       if (options.status) records = records.filter((boon) => boon.status === options.status);
-      if (options.subjectId) records = records.filter((boon) => boon.debtorSubjectId === options.subjectId || boon.creditorSubjectId === options.subjectId);
+      if (options.subjectId) records = records.filter((boon) => options.party === "debtor" ? boon.debtorSubjectId === options.subjectId : options.party === "creditor" ? boon.creditorSubjectId === options.subjectId : boon.debtorSubjectId === options.subjectId || boon.creditorSubjectId === options.subjectId);
+      if (!options.subjectId && options.party && options.partyLabel) records = records.filter((boon) => boon[options.party!] === options.partyLabel);
+      records = [...records].sort((left, right) => right.date.localeCompare(left.date) || left.id.localeCompare(right.id));
       return paginate(records, options.limit, options.offset);
     }
 
@@ -52,13 +62,44 @@ export const boonService = {
     let query = client.from("boons").select("*").eq("chronicle_id", chronicleId);
     if (options.archived !== "include") query = options.archived === "only" ? query.not("archived_at", "is", null) : query.is("archived_at", null);
     if (options.status) query = query.eq("status", options.status);
-    if (options.subjectId) query = query.or(`debtor_subject_id.eq.${options.subjectId},creditor_subject_id.eq.${options.subjectId}`);
-    query = query.order("boon_date", { ascending: false });
+    if (options.subjectId && options.party) query = query.eq(options.party === "debtor" ? "debtor_subject_id" : "creditor_subject_id", options.subjectId);
+    else if (options.subjectId) query = query.or(`debtor_subject_id.eq.${options.subjectId},creditor_subject_id.eq.${options.subjectId}`);
+    if (!options.subjectId && options.party && options.partyLabel) query = query.eq(options.party === "debtor" ? "debtor_label" : "creditor_label", options.partyLabel);
+    query = query.order("boon_date", { ascending: false }).order("id", { ascending: true });
     if (options.limit !== undefined || options.offset !== undefined) {
       const offset = options.offset ?? 0;
       query = query.range(offset, offset + Math.min(options.limit ?? 100, 200) - 1);
     }
+    if (options.signal) query = query.abortSignal(options.signal);
     return unwrap(await query, "Could not load boons.").map(mapBoon);
+  },
+
+  async listPage(chronicleId: string, options: BoonListOptions = {}): Promise<PageResult<BoonRecord>> {
+    const pageSize = Math.min(Math.max(1, options.limit ?? 25), 100);
+    return toPageResult(await boonService.list(chronicleId, { ...options, limit: pageSize + 1 }), pageSize);
+  },
+
+  async countOpenForSubject(chronicleId: string, subjectId: string, signal?: AbortSignal): Promise<BoonCounts> {
+    if (isDemoMode) {
+      const records = getDemoState().boons.filter((boon) => boon.chronicleId === chronicleId && !boon.archivedAt && boon.status !== "fulfilled");
+      return {
+        owedBySubject: records.filter((boon) => boon.debtorSubjectId === subjectId).length,
+        owedToSubject: records.filter((boon) => boon.creditorSubjectId === subjectId).length,
+      };
+    }
+    const client = requireSupabase();
+    let debtorQuery = client.from("boons").select("id", { count: "exact", head: true })
+      .eq("chronicle_id", chronicleId).eq("debtor_subject_id", subjectId).is("archived_at", null).neq("status", "fulfilled");
+    let creditorQuery = client.from("boons").select("id", { count: "exact", head: true })
+      .eq("chronicle_id", chronicleId).eq("creditor_subject_id", subjectId).is("archived_at", null).neq("status", "fulfilled");
+    if (signal) {
+      debtorQuery = debtorQuery.abortSignal(signal);
+      creditorQuery = creditorQuery.abortSignal(signal);
+    }
+    const [debtorResult, creditorResult] = await Promise.all([debtorQuery, creditorQuery]);
+    if (debtorResult.error) throw debtorResult.error;
+    if (creditorResult.error) throw creditorResult.error;
+    return { owedBySubject: debtorResult.count ?? 0, owedToSubject: creditorResult.count ?? 0 };
   },
 
   async create(input: BoonInput): Promise<BoonRecord> {

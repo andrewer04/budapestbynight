@@ -14,9 +14,86 @@ export function readLocale(environment: ImportMetaEnv = import.meta.env): Locale
   return configured && supportedLocales.has(configured as Locale) ? configured as Locale : "hu";
 }
 
-export const locale = readLocale();
+export const locale = readLocale({
+  VITE_DEFAULT_LOCALE: import.meta.env.MODE === "test" ? "en" : import.meta.env.VITE_DEFAULT_LOCALE,
+} as unknown as ImportMetaEnv);
 
-const hu: Record<string, string> = {
+export const localeTag = locale === "hu" ? "hu-HU" : "en-US";
+
+const hu = {
+  "Archive this rule?": "Archiválod ezt a szabályt?",
+  "{name} will keep their profile and history, but will become unassigned and claimable by another player.": "{name} profilja és előzményei megmaradnak, de gazdátlanná válik, és egy másik játékos magához veheti.",
+
+  "Edit session": "Alkalom szerkesztése",
+  "Edit quest": "Küldetés szerkesztése",
+  "Edit wishlist entry": "Kívánság szerkesztése",
+  "Add wishlist entry": "Kívánság hozzáadása",
+  "Archive this character?": "Archiválod ezt a karaktert?",
+  "Archive this ghoul?": "Archiválod ezt a ghoult?",
+  "Edit ghoul": "Ghoul szerkesztése",
+  "Edit character": "Karakter szerkesztése",
+  "Add character": "Karakter hozzáadása",
+  "{name} will immediately lose access to the chronicle. Historical records they created remain intact.": "{name} azonnal elveszíti hozzáférését a krónikához. Korábbi bejegyzései megmaradnak.",
+  "This member": "Ez a tag",
+  "Role for {name}": "{name} szerepköre",
+  "Portrait of {name}": "{name} portréja",
+  "Session {number}": "{number}. alkalom",
+  "Quest": "Küldetés",
+  "Rule": "Szabály",
+  "Archive this item?": "Archiválod ezt a tárgyat?",
+  "Archive this boon?": "Archiválod ezt a szívességet?",
+  "Archive this wish?": "Archiválod ezt a kívánságot?",
+
+  "A complete account of the session; Markdown is supported": "Az alkalom teljes története; Markdown használható",
+  "Acquisition lead": "Beszerzési nyom",
+  "Archive privately": "Privát archiválás",
+  "Archive profile": "Profil archiválása",
+  "Archive quest": "Küldetés archiválása",
+  "Archive session": "Alkalom archiválása",
+  "Archive this quest?": "Archiválod ezt a küldetést?",
+  "Archive this session?": "Archiválod ezt az alkalmat?",
+  "Changes are checked against the latest saved version before they are written.": "A mentés előtt ellenőrizzük a módosításokat a legutóbb mentett verzióval.",
+  "Chronicle summary": "A krónika összefoglalója",
+  "Connected sessions, quests, and NPCs remain historically linked.": "A kapcsolódó alkalmak, küldetések és NJK-k történeti kapcsolatai megmaradnak.",
+  "Connections stay intact and the record can be restored from the archived view.": "A kapcsolatok megmaradnak, és a bejegyzés visszaállítható az archívumból.",
+  "Edit chronicle overview": "Krónikaáttekintés szerkesztése",
+  "It will leave the active board but remain searchable in the archived view.": "Eltűnik az aktív tábláról, de az archívumban továbbra is kereshető.",
+  "It will remain private and can be restored from the archived view.": "Privát marad, és az archívumból visszaállítható.",
+  "Markdown is supported; raw HTML is escaped.": "Markdown használható; a HTML-kód szövegként jelenik meg.",
+  "Memberships could not be loaded": "A tagságok betöltése sikertelen",
+  "Next session date and time": "A következő alkalom időpontja",
+  "Next session location": "A következő alkalom helyszíne",
+  "Next session preparation note": "Felkészülési jegyzet a következő alkalomhoz",
+  "Next session title": "A következő alkalom címe",
+  "No active quests": "Nincs aktív küldetés",
+  "No homebrew rules": "Nincsenek házi szabályok",
+  "No location records": "Nincsenek helyszínbejegyzések",
+  "No private notes": "Nincsenek privát jegyzetek",
+  "One event per line": "Soronként egy esemény",
+  "Only chronicle administrators can manage invitations and membership.": "Csak a krónika adminisztrátorai kezelhetik a meghívókat és a tagságokat.",
+  "Recap author": "A beszámoló szerzője",
+  "Recaps use Markdown. Raw HTML is ignored and links are sanitized.": "A beszámolókban Markdown használható. A HTML-kódot figyelmen kívül hagyjuk, a hivatkozásokat ellenőrizzük.",
+  "Requested by": "Kérte",
+  "Search the chronicle": "Keresés a krónikában",
+  "Session number": "Alkalom sorszáma",
+  "Shared sessions, quests, NPCs, locations, rules, and inventory. Private content uses a separate owner-scoped search.": "Közös alkalmak, küldetések, NJK-k, helyszínek, szabályok és felszerelés. A privát tartalmak külön, tulajdonoshoz kötött keresőben érhetők el.",
+  "Summary": "Összefoglaló",
+  "The dossier will leave active directories while all historical labels and relationships remain intact.": "A dosszié eltűnik az aktív listákból, de minden történeti címke és kapcsolat megmarad.",
+  "The profile will leave the active directory while its history remains available.": "A profil eltűnik az aktív névjegyzékből, de az előzményei elérhetők maradnak.",
+  "The protected Edge Function verifies your administrator membership before sending the magic link.": "A meghívó elküldése előtt a rendszer ellenőrzi az adminisztrátori jogosultságodat.",
+  "The recap and its connections remain historical and can be restored later.": "A beszámoló és kapcsolatai megmaradnak, és később visszaállíthatók.",
+  "This dossier is not visible in your current chronicle.": "Ez a dosszié nem látható a jelenlegi krónikádban.",
+  "This place is not visible in your current chronicle.": "Ez a helyszín nem látható a jelenlegi krónikádban.",
+  "Update the shared story summary and the next-session information shown on every player's dashboard.": "Frissítsd a közös történet összefoglalóját és a következő alkalom adatait, amelyek minden játékos kezdőlapján megjelennek.",
+  "Save session": "Alkalom mentése",
+  "Save overview": "Áttekintés mentése",
+  "Searching shared records…": "Közös bejegyzések keresése…",
+  "{count} shared results": "{count} közös találat",
+  "Archive this private note?": "Archiválod ezt a privát jegyzetet?",
+  "Archive this private item?": "Archiválod ezt a privát tárgyat?",
+  "Another administrator must revoke your membership": "A tagságodat egy másik adminisztrátornak kell visszavonnia",
+  "Revoke membership": "Tagság visszavonása",
+
   "Skip to content": "Ugrás a tartalomhoz",
   "Dashboard": "Kezdőlap",
   "Home": "Kezdőlap",
@@ -26,15 +103,21 @@ const hu: Record<string, string> = {
   "My space": "Saját tér",
   "My Space": "Saját tér",
   "Primary navigation": "Fő navigáció",
+  "Open profile for": "Profil megnyitása:",
   "Open profile for Réka Varga": "Réka Varga profiljának megnyitása",
   "Demo mode · In-memory data": "Demó mód · Memóriában tárolt adatok",
+  "Invite-only player portal · Supabase secured": "Meghívásos játékosportál · Supabase-védelemmel",
   "by Night": "Éjszaka",
   "World": "Világ",
   "Search": "Keresés",
   "Manage members": "Tagok kezelése",
+  "Admin": "Admin",
   "Sign out": "Kijelentkezés",
   "Try again": "Próbáld újra",
   "Retry": "Újrapróbálás",
+  "Previous": "Előző",
+  "Next": "Következő",
+  "Page {page}": "{page}. oldal",
   "Cancel": "Mégse",
   "Close": "Bezárás",
   "Close dialog": "Párbeszédablak bezárása",
@@ -45,6 +128,15 @@ const hu: Record<string, string> = {
   "Restore": "Visszaállítás",
   "Delete": "Törlés",
   "Loading…": "Betöltés…",
+  "Loading chronicle…": "Krónika betöltése…",
+  "Working…": "Folyamatban…",
+  "The operation could not be completed. Try again.": "A művelet nem fejezhető be. Próbáld újra.",
+  "Discard unsaved changes?": "Elveted a nem mentett módosításokat?",
+  "Your changes have not been saved.": "A módosításaid még nincsenek mentve.",
+  "Keep editing": "Szerkesztés folytatása",
+  "Discard changes": "Módosítások elvetése",
+  "The archive could not be opened": "Az archívum nem nyitható meg",
+  "Your chronicle role does not allow this action.": "A krónikában betöltött szerepköröd nem engedélyezi ezt a műveletet.",
   "Permission denied": "Hozzáférés megtagadva",
   "Your permissions and chronicle records are being checked.": "Az engedélyeid és a krónika rekordjai ellenőrzés alatt állnak.",
   "No shared records found": "Nem találhatók megosztott rekordok",
@@ -53,6 +145,7 @@ const hu: Record<string, string> = {
   "Everything the coterie needs before the night begins.": "Minden, amire a koteriának szüksége van az éjszaka kezdete előtt.",
   "Good evening": "Jó estét",
   "Good evening,": "Jó estét,",
+  "Good evening, {name}": "Jó estét, {name}",
   "Next session": "Következő alkalom",
   "View latest session": "Legutóbbi alkalom megtekintése",
   "Active quests": "Aktív küldetések",
@@ -79,6 +172,12 @@ const hu: Record<string, string> = {
   "Email address": "E-mail-cím",
   "Role": "Szerepkör",
   "Character": "Karakter",
+  "Character not found": "A karakter nem található",
+  "This profile is not visible in your current chronicle.": "Ez a profil nem látható a jelenlegi krónikádban.",
+  "Back to characters": "Vissza a karakterekhez",
+  "Favors and debts will remain here as a permanent ledger.": "A szívességek és tartozások állandó naplóként maradnak itt.",
+  "Clan or archetype": "Klán vagy archetípus",
+  "Short description": "Rövid leírás",
   "Choose a character": "Válassz karaktert",
   "No primary character": "Nincs elsődleges karakter",
   "Unassigned": "Nincs játékoshoz rendelve",
@@ -87,6 +186,22 @@ const hu: Record<string, string> = {
   "Choose the player's primary character": "Válaszd ki a játékos elsődleges karakterét",
   "The selected character becomes this membership's primary character.": "A kiválasztott karakter lesz ennek a tagságnak az elsődleges karaktere.",
   "Player": "Játékos",
+  "Master": "Mester",
+  "Portrait of": "Portré:",
+  "portrait placeholder": "portréhoz tartozó helyőrző",
+  "Ghoul profile": "Ghoulprofil",
+  "Player character": "Játékoskarakter",
+  "No clan or archetype recorded": "Nincs klán vagy archetípus rögzítve",
+  "Archived profile": "Archivált profil",
+  "Ghoul": "Ghoul",
+  "Coterie member": "Kotériatag",
+  "Profile": "Profil",
+  "Background": "Háttér",
+  "No short description has been recorded.": "Nincs rövid leírás rögzítve.",
+  "No background story has been recorded.": "Nincs háttértörténet rögzítve.",
+  "No known connections have been recorded.": "Nincsenek ismert kapcsolatok rögzítve.",
+  "Profile actions": "Profilműveletek",
+  "This profile is available in read-only mode.": "Ez a profil csak olvasható módban érhető el.",
   "Storyteller": "Mesélő",
   "Administrator": "Adminisztrátor",
   "Roles are enforced by RLS, not by hidden navigation.": "A szerepköröket az RLS érvényesíti, nem a rejtett navigáció.",
@@ -137,16 +252,38 @@ const hu: Record<string, string> = {
   "Status": "Állapot",
   "Relationship": "Kapcsolat",
   "Visibility": "Láthatóság",
+  "character": "karakter",
+  "boon": "szívesség",
+  "wish": "kívánság",
+  "inventory": "felszerelés",
+  "wishlist": "kívánságlista",
   "Shared": "Megosztott",
   "shared": "megosztott",
+  "archived": "archivált",
   "items": "tárgy",
   "item": "tárgy",
   "Add": "Hozzáadás",
+  "Archive this": "Archiváld ezt a(z)",
+  "Archive record": "Rekord archiválása",
+  "It will leave the active view but remain available for historical search and restoration.": "Kikerül az aktív nézetből, de az előzményekben és visszaállításkor továbbra is elérhető marad.",
+  "Your role currently has read-only access to shared coterie records.": "A szerepköröd jelenleg csak olvasási hozzáférést ad a megosztott koterierekordokhoz.",
+  "This ghoul will become unassigned and claimable by another player.": "Ez a ghoul gazdátlanná és más játékos számára igényelhetővé válik.",
+  "No inventory records": "Nincsenek felszerelésrekordok",
+  "Archived shared items will appear here.": "Az archivált megosztott tárgyak itt jelennek meg.",
+  "Add equipment or evidence controlled by the coterie.": "A kotéria által kezelt felszerelés és bizonyíték itt adható hozzá.",
+  "Edit shared item": "Megosztott tárgy szerkesztése",
+  "Add a shared item": "Megosztott tárgy hozzáadása",
+  "Item name": "Tárgy neve",
+  "Current holder or location": "Jelenlegi birtokos vagy helyszín",
+  "Shared — all chronicle members can see this item": "Megosztott — a krónika minden tagja láthatja ezt a tárgyat",
+  "Add a private item": "Privát tárgy hozzáadása",
+  "Edit private item": "Privát tárgy szerkesztése",
   "NPC": "NJK",
   "priority": "prioritás",
   "urgent": "sürgős",
   "high": "magas",
   "normal": "normál",
+  "low": "alacsony",
   "Private": "Privát",
   "Known locations": "Ismert helyszínek",
   "Add location": "Helyszín hozzáadása",
@@ -182,6 +319,9 @@ const hu: Record<string, string> = {
   "Inventory": "Felszerelés",
   "Characters": "Karakterek",
   "Player characters": "Játékoskarakterek",
+  "No characters in this view": "Nincsenek karakterek ebben a nézetben",
+  "Player character profiles and their known connections live here.": "A játékoskarakter-profilok és ismert kapcsolataik itt találhatók.",
+  "ghoul": "ghoul",
   "Invitation-assigned identities and the public coterie directory.": "A meghíváskor hozzárendelt identitások és a kotéria nyilvános karakterjegyzéke.",
   "Ghouls": "Ghoulok",
   "Retainers played by a member while their invitation character remains primary.": "A tag által játszott szolgák, miközben a meghíváskor kapott karakter marad az elsődleges.",
@@ -190,6 +330,10 @@ const hu: Record<string, string> = {
   "No master assigned": "Nincs mesterhez rendelve",
   "Claiming…": "Igénylés…",
   "Claim ghoul": "Ghoul igénylése",
+  "Played by": "Játssza:",
+  "Ghoul of": "Ghoul gazdája:",
+  "View profile": "Profil megtekintése",
+  "View profile for": "Profil megtekintése:",
   "Release": "Elengedés",
   "Release ghoul": "Ghoul elengedése",
   "Release this ghoul?": "Elengeded ezt a ghoult?",
@@ -202,14 +346,36 @@ const hu: Record<string, string> = {
   "Item": "Tárgy",
   "Holder or location": "Birtokos vagy helyszín",
   "Qty.": "Db.",
-  "Played by": "Játssza:",
   "Views": "Nézetek",
   "All coterie boons": "Minden koterie-szívesség",
   "Owed by me": "Általam tartozott",
   "Owed to me": "Nekem tartozott",
   "Debtor": "Adós",
   "Creditor": "Hitelező",
+  "Edit boon": "Szívesség szerkesztése",
+  "Record a boon": "Szívesség rögzítése",
+  "Severity": "Súlyosság",
+  "Trivial": "Csekély",
+  "Minor": "Kisebb",
+  "Major": "Jelentős",
+  "Life": "Életre szóló",
+  "Reason": "Indok",
+  "Date": "Dátum",
+  "Related session": "Kapcsolódó alkalom",
+  "None": "Nincs",
+  "Unknown debtor": "Ismeretlen adós",
+  "Unknown creditor": "Ismeretlen hitelező",
+  "Debtor and creditor must be different subjects.": "Az adósnak és a hitelezőnek különböző szereplőnek kell lennie.",
   "No boon records": "Nincsenek szívességrekordok",
+  "No subject-linked boons.": "Nincsenek ehhez a szereplőhöz kapcsolt szívességek.",
+  "No linked people.": "Nincsenek kapcsolt személyek.",
+  "No linked places.": "Nincsenek kapcsolt helyszínek.",
+  "No linked sessions or quests.": "Nincsenek kapcsolt alkalmak vagy küldetések.",
+  "Chronicle records": "Krónikarekordok",
+  "records": "rekord",
+  "quest": "küldetés",
+  "Mark fulfilled": "Teljesítettnek jelölés",
+  "Nothing is erased; fulfilled debts become history.": "Semmi sem törlődik; a teljesített tartozások a történelem részévé válnak.",
   "No wishlist records": "Nincsenek kívánságlista-bejegyzések",
   "Low": "Alacsony",
   "Normal": "Normál",
@@ -220,13 +386,33 @@ const hu: Record<string, string> = {
   "Acquired": "Beszerezve",
   "Unavailable": "Nem elérhető",
   "Sign in": "Bejelentkezés",
+  "Invite-only player portal": "Meghívásos játékosportál",
+  "Enter the email address invited to the chronicle. We will send a secure, single-use sign-in link.": "Add meg a krónikához meghívott e-mail-címet. Biztonságos, egyszer használható bejelentkezési linket küldünk.",
+  "Check your inbox": "Ellenőrizd a beérkező leveleidet",
+  "A magic link is on its way to": "A varázslink hamarosan megérkezik ide:",
+  "You may close this tab after opening it.": "A megnyitása után bezárhatod ezt a lapot.",
+  "Use another email": "Másik e-mail-cím használata",
+  "Access is enforced by chronicle membership and database row-level security.": "A hozzáférést a krónikatagság és az adatbázis sorszintű biztonsága érvényesíti.",
+  "The sign-in link could not be sent.": "A bejelentkezési linket nem sikerült elküldeni.",
   "Email me a magic link": "Varázslink küldése e-mailben",
+  "Email me a sign-in link": "Küldj bejelentkezési linket e-mailben",
+  "One final detail": "Még egy utolsó részlet",
+  "Signed in as": "Bejelentkezve mint",
+  "Your display name is visible to members of your chronicle.": "A megjelenített nevedet látják a krónikád tagjai.",
+  "Optional avatar": "Opcionális avatar",
+  "JPEG, PNG, or WebP up to 10 MB": "JPEG, PNG vagy WebP, legfeljebb 10 MB",
+  "Saving profile…": "Profil mentése…",
+  "Enter the chronicle": "Belépés a krónikába",
+  "Your profile could not be saved.": "A profilodat nem sikerült menteni.",
   "Sending secure sign-in link…": "Biztonságos bejelentkezési link küldése…",
   "Create your chronicle profile": "Krónikaprofil létrehozása",
   "Display name": "Megjelenített név",
   "Character name": "Karakter neve",
   "Complete profile": "Profil befejezése",
   "No chronicle membership": "Nincs krónikatagságod",
+  "Your invitation is not active": "A meghívásod nem aktív",
+  "is signed in, but": "bejelentkezett, de",
+  "no active chronicle membership was found. Ask an administrator to invite this address or restore your membership.": "nem található aktív krónikatagság. Kérj meg egy adminisztrátort, hogy hívja meg ezt a címet, vagy állítsa vissza a tagságodat.",
   "Restoring your secure session…": "Biztonságos munkamenet visszaállítása…",
   "Sign-in could not be restored": "A bejelentkezés nem állítható vissza",
   "Try signing in again.": "Próbálj meg újra bejelentkezni.",
@@ -254,7 +440,15 @@ const hu: Record<string, string> = {
   "Sessions": "Alkalmak",
   "Story so far": "A történet eddig",
   "Archived sessions": "Archivált alkalmak",
+  "Active sessions": "Aktív alkalmak",
   "Session archive": "Alkalomarchívum",
+  "No archived sessions": "Nincsenek archivált alkalmak",
+  "No session entries yet": "Még nincsenek alkalombejegyzések",
+  "Archived recaps will remain available here.": "Az archivált összefoglalók itt továbbra is elérhetők.",
+  "Add the first recap to begin the shared record.": "Add hozzá az első összefoglalót a közös történet elkezdéséhez.",
+  "Session not found": "Az alkalom nem található",
+  "This entry may have been archived, removed from your chronicle, or never existed.": "Lehet, hogy ezt a bejegyzést archiválták, eltávolították a krónikádból, vagy soha nem is létezett.",
+  "No full plot has been recorded yet.": "Még nincs teljes cselekmény rögzítve.",
   "Last updated": "Legutóbb frissítve",
   "Updated": "Frissítve",
   "A city holding its breath": "Egy város, amely visszafojtja a lélegzetét",
@@ -268,12 +462,26 @@ const hu: Record<string, string> = {
   "Filter by owner": "Szűrés felelős szerint",
   "All owners": "Minden felelős",
   "Archived quests": "Archivált küldetések",
+  "You can read this quest board, but your current membership cannot change shared records.": "Olvashatod ezt a küldetéstáblát, de a jelenlegi tagságoddal nem módosíthatod a megosztott rekordokat.",
+  "View details": "Részletek megtekintése",
+  "Nothing here": "Itt nincs semmi",
+  "No archived quests match this view.": "Nincs az archivált küldetéseknek megfelelő elem ebben a nézetben.",
+  "No active quests match this view.": "Nincs az aktív küldetéseknek megfelelő elem ebben a nézetben.",
   "On the horizon": "A láthatáron",
   "Ongoing": "Folyamatban",
   "ongoing": "folyamatban",
   "Demands attention": "Figyelmet igényel",
   "Completed": "Befejezve",
   "Preserved for the record": "Megőrizve az emlékezetnek",
+  "Owed": "Tartozás",
+  "Called in": "Behajtva",
+  "Fulfilled": "Teljesítve",
+  "Disputed": "Vitatott",
+  "upcoming": "közelgő",
+  "completed": "befejezve",
+  "accepted": "elfogadva",
+  "revoked": "visszavonva",
+  "expired": "lejárt",
   "Edit details": "Részletek szerkesztése",
   "Shared — chronicle members": "Megosztott — a krónika tagjai",
   "What we share, what we owe, and what we are building together.": "Amit megosztunk, amivel tartozunk, és amit együtt építünk.",
@@ -291,6 +499,36 @@ const hu: Record<string, string> = {
   "My Space sections": "Saját tér szakaszai",
   "Private notes": "Privát jegyzetek",
   "Private inventory": "Privát felszerelés",
+  "Add private item": "Privát tárgy hozzáadása",
+  "Active items": "Aktív tárgyak",
+  "Archived items": "Archivált tárgyak",
+  "Search only my private items": "Keresés csak a privát tárgyaimban",
+  "Search private inventory": "Keresés a privát felszerelésben",
+  "Searching…": "Keresés…",
+  "No private notes in this view": "Nincsenek privát jegyzetek ebben a nézetben",
+  "Try a different private search term.": "Próbálj másik privát keresőkifejezést.",
+  "Write a note that stays out of shared search and activity.": "Írj egy jegyzetet, amely nem kerül be a megosztott keresésbe és tevékenységekbe.",
+  "Edit private note": "Privát jegyzet szerkesztése",
+  "New private note": "Új privát jegyzet",
+  "This note is excluded from shared search, feeds, counts, and activity summaries.": "Ez a jegyzet kimarad a megosztott keresésből, hírfolyamokból, számlálókból és tevékenység-összesítőkből.",
+  "Edit Markdown": "Markdown szerkesztése",
+  "Preview": "Előnézet",
+  "Untitled note": "Névtelen jegyzet",
+  "Note": "Jegyzet",
+  "Markdown is supported; raw HTML is displayed as text.": "A Markdown támogatott; a nyers HTML szövegként jelenik meg.",
+  "Write what only you should remember…": "Írd le, amire csak neked kell emlékezned…",
+  "Tags": "Címkék",
+  "Separate tags with commas": "A címkéket vesszővel válaszd el",
+  "Linked records": "Kapcsolt rekordok",
+  "Save privately": "Mentés privátként",
+  "This item is owner-scoped and never enters shared search or activity.": "Ez a tárgy csak a tulajdonoshoz tartozik, és soha nem kerül be a megosztott keresésbe vagy tevékenységekbe.",
+  "Quantity": "Mennyiség",
+  "Acquisition source": "Beszerzés forrása",
+  "Private record": "Privát rekord",
+  "Evidence": "Bizonyíték",
+  "Only you and Storytellers can read it.": "Csak te és a mesélők olvashatjátok.",
+  "No archived private items": "Nincsenek archivált privát tárgyak",
+  "Archived inventory will remain owner-scoped here.": "Az archivált felszerelés itt is a tulajdonoshoz kötött marad.",
   "Search private notes": "Privát jegyzetek keresése",
   "Search only my notes": "Csak a saját jegyzeteimben keresés",
   "Note filters": "Jegyzetszűrők",
@@ -425,51 +663,70 @@ const hu: Record<string, string> = {
   "Once per session, spend 1 Willpower to establish a reasonable preparation made before the current scene.": "Alkalmanként egyszer költs el 1 Akaraterőt, hogy megállapíts egy ésszerű, a jelenet előtti előkészületet.",
   "Boon disputes": "Vitatott szívességek",
   "A disputed boon remains active until witnessed arbitration or a court ruling resolves it.": "A vitatott szívesség aktív marad, amíg tanúk előtti döntés vagy udvari ítélet fel nem oldja.",
-};
+  "Important places and their connections will appear here.": "A fontos helyek és kapcsolataik itt jelennek meg.",
+  "Rules, rationale, and revision details will appear here.": "A szabályok, indoklások és módosítások itt jelennek meg.",
+  "Manage people-place connections from the NPC dossier so concurrent edits have one authoritative source.": "A személyek és helyek kapcsolatait az NPC adatlapján kezeld, hogy a párhuzamos módosítások ugyanazt a forrást használják.",
+  "Ongoing quests will appear here before the next session.": "A folyamatban lévő küldetések itt jelennek meg a következő alkalom előtt.",
+  "Create the first recap to begin the shared chronicle.": "Készítsd el az első összefoglalót a közös krónika megkezdéséhez.",
+  "Your notes remain owner-scoped and excluded from shared search.": "A jegyzeteid privátak maradnak, és nem jelennek meg a közös keresésben.",
+  "Shared goals, resources, and acquisition leads belong here.": "A közös célok, erőforrások és beszerzési nyomok helye.",
+  "Recap by": "Összefoglaló:",
+  "Filter NPC records": "NPC-k szűrése",
+  "Filter location records": "Helyszínek szűrése",
+  "Filter rule records": "Szabályok szűrése",
+  "The world record could not be changed.": "A világ bejegyzését nem sikerült módosítani.",
+  "The record could not be saved.": "A bejegyzést nem sikerült menteni.",
+  "The private record could not be changed.": "A privát bejegyzést nem sikerült módosítani.",
+  "The note could not be saved.": "A jegyzetet nem sikerült menteni.",
+  "The item could not be saved.": "A tárgyat nem sikerült menteni.",
+  "The membership action could not be completed.": "A tagság módosítását nem sikerült végrehajtani.",
+  "The record could not be restored.": "A bejegyzést nem sikerült visszaállítani.",
+  "The ghoul could not be updated.": "A ghúlt nem sikerült frissíteni.",
+  "The quest could not be restored.": "A küldetést nem sikerült visszaállítani.",
+  "The quest could not be saved.": "A küldetést nem sikerült menteni.",
+  "Shared search could not be completed.": "A közös keresést nem sikerült végrehajtani.",
+  "The portal encountered an unexpected error": "Váratlan hiba történt a portálon",
+  "Reload the portal and try again.": "Töltsd újra a portált, majd próbáld újra.",
+  "Try again.": "Próbáld újra.",
+  "Member": "Tag",
+  "Pending profile": "Függőben lévő profil",
+  "Unavailable character": "Nem elérhető karakter",
+  "clue, Ágnes, follow up": "nyom, Ágnes, utánajárás",
+  "29 August 2026": "2026. augusztus 29.",
+  "Show all records": "Összes bejegyzés megjelenítése",
+  "The portal is not configured": "A portál nincs beállítva",
+  "The deployment is missing valid public connection settings. Ask the site administrator to check the Vercel environment variables.": "Hiányoznak az érvényes nyilvános kapcsolati beállítások. Kérd meg az adminisztrátort a Vercel környezeti változóinak ellenőrzésére.",
+  "The invitation could not be sent.": "A meghívót nem sikerült elküldeni.",
+  "The role could not be changed.": "A szerepkört nem sikerült módosítani.",
+  "The session could not be restored.": "Az alkalmat nem sikerült visszaállítani.",
+  "The session could not be saved.": "Az alkalmat nem sikerült menteni.",
+  "The summary could not be saved.": "Az összefoglalót nem sikerült menteni.",
+  "The character could not be updated.": "A karaktert nem sikerült frissíteni.",
+  "invited": "meghívott",
+} as const satisfies Record<string, string>;
 
-function translate(value: string): string {
-  if (locale !== "hu") return value;
-  const exact = hu[value];
-  if (exact) return exact;
-  const direct = hu[value.trim()];
-  if (direct) return value.replace(value.trim(), direct);
-  const priorityMatch = value.match(/^(low|normal|high|urgent) priority$/);
-  if (priorityMatch) return `${hu[priorityMatch[1]]} prioritás`;
-  return value
-    .replace(/^Good evening,\s+(.+)$/, "Jó estét, $1")
-    .replace(/^Session (\d+)$/, "$1. alkalom")
-    .replace(/^Role for (.+)$/, "$1 szerepköre")
-    .replace(/^Played by (.+)$/, "Játssza: $1")
-    .replace(/^Ghoul of (.+)$/, "$1 ghoulja")
-    .replace(/^(.+) will keep their profile and history, but will become unassigned and claimable by another player\.$/, "$1 profilja és előzményei megmaradnak, de gazdátlanná és más játékos által igényelhetővé válik.")
-    .replace(/^Role for$/, "Szerepkör")
-    .replace(/^(\d+) members$/, "$1 tag")
-    .replace(/^(\d+) pending$/, "$1 függőben");
+export type MessageKey = keyof typeof hu;
+export type MessageParameters = Readonly<Record<string, string | number>>;
+
+// English is the canonical key set. Keeping a typed dictionary for it makes
+// missing translations visible at compile time while allowing product copy to
+// use the natural English key text directly.
+const en: Record<MessageKey, string> = Object.fromEntries(
+  (Object.keys(hu) as MessageKey[]).map((key) => [key, key]),
+) as Record<MessageKey, string>;
+
+/** Translate trusted interface copy during React rendering. User-authored data must
+ * be rendered directly and must never be passed to this function. */
+export function translate<K extends MessageKey>(targetLocale: Locale, key: K, parameters: MessageParameters = {}): string {
+  let message: string = (targetLocale === "hu" ? hu : en)[key];
+  for (const [name, value] of Object.entries(parameters)) {
+    message = message.replaceAll(`{${name}}`, String(value));
+  }
+  return message;
 }
 
-function localizeElement(element: Element): void {
-  for (const attribute of ["aria-label", "title", "placeholder", "alt"]) {
-    const value = element.getAttribute(attribute);
-    const translated = value ? translate(value) : value;
-    if (translated && translated !== value) element.setAttribute(attribute, translated);
-  }
-  for (const node of Array.from(element.childNodes)) {
-    if (node.nodeType === Node.TEXT_NODE && node.textContent) {
-      const translated = translate(node.textContent);
-      if (translated !== node.textContent) node.textContent = translated;
-    }
-  }
-}
-
-function localizeTree(root: Node): void {
-  if (locale !== "hu") return;
-  if (root.nodeType === Node.TEXT_NODE && root.textContent) {
-    const translated = translate(root.textContent);
-    if (translated !== root.textContent) root.textContent = translated;
-    return;
-  }
-  const elements = root instanceof Element ? [root, ...root.querySelectorAll("*")] : Array.from(root.childNodes).flatMap((node) => node instanceof Element ? [node, ...node.querySelectorAll("*")] : []);
-  elements.forEach(localizeElement);
+export function t<K extends MessageKey>(key: K, parameters: MessageParameters = {}): string {
+  return translate(locale, key, parameters);
 }
 
 export function Localization(): null {
@@ -481,16 +738,6 @@ export function Localization(): null {
         ? "Meghívásos Budapest by Night krónika játékosportál"
         : "Invite-only Budapest by Night chronicle player portal",
     );
-    localizeTree(document.body);
-    const observer = new MutationObserver((mutations) => {
-      for (const mutation of mutations) {
-        mutation.addedNodes.forEach(localizeTree);
-        if (mutation.type === "characterData") localizeTree(mutation.target);
-        if (mutation.type === "attributes" && mutation.target instanceof Element) localizeElement(mutation.target);
-      }
-    });
-    observer.observe(document.body, { attributes: true, attributeFilter: ["aria-label", "title", "placeholder", "alt"], childList: true, subtree: true, characterData: true });
-    return () => observer.disconnect();
   }, []);
 
   return null;

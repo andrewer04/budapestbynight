@@ -1,20 +1,25 @@
 import type { ContentVisibility, Tables, TablesInsert, TablesUpdate } from "../lib/database.types";
-import type { ArchiveFilter, InventoryRecord, PageOptions, VersionStamp } from "../lib/models";
+import type { ArchiveFilter, InventoryRecord, PageOptions, PageResult, VersionStamp } from "../lib/models";
 import { StaleWriteError, validationError } from "../lib/errors";
 import { isDemoMode, requireSupabase } from "../lib/supabase";
 import { requireText } from "../lib/validation";
 import { getDemoState, newDemoId, updateDemoState } from "./demoStore";
 import {
+  textContainsFilter,
   filterArchive,
   mapContentMetadata,
   matchesVersion,
   nextVersion,
   paginate,
+  toPageResult,
   requireUpdatedRow,
   unwrap,
 } from "./serviceUtils";
 
 export interface InventoryListOptions extends PageOptions, ArchiveFilter {
+  ownerId?: string;
+  query?: string;
+  searchFields?: "private" | "shared";
   scope?: "all" | "shared" | "private";
 }
 
@@ -42,6 +47,14 @@ export const inventoryService = {
       let records = filterArchive(getDemoState().inventory.filter((item) => item.chronicleId === chronicleId), options.archived);
       if (options.scope === "shared") records = records.filter((item) => item.visibility === "shared");
       if (options.scope === "private") records = records.filter((item) => item.visibility === "private");
+      if (options.ownerId) records = records.filter((item) => item.ownerId === options.ownerId);
+      if (options.query?.trim()) {
+        const terms = options.query.trim().toLocaleLowerCase().split(/\s+/);
+        records = options.searchFields === "shared"
+          ? records.filter((item) => [item.name, item.description, item.holder].some((value) => value.toLocaleLowerCase().includes(options.query!.trim().toLocaleLowerCase())))
+          : records.filter((item) => terms.every((term) => [item.name, item.description, item.category, item.notes].join(" ").toLocaleLowerCase().includes(term)));
+      }
+      records = [...records].sort((left, right) => right.createdAt.localeCompare(left.createdAt) || left.id.localeCompare(right.id));
       return paginate(records, options.limit, options.offset);
     }
 
@@ -50,12 +63,29 @@ export const inventoryService = {
     if (options.archived !== "include") query = options.archived === "only" ? query.not("archived_at", "is", null) : query.is("archived_at", null);
     if (options.scope === "shared") query = query.eq("visibility", "shared");
     if (options.scope === "private") query = query.eq("visibility", "private");
-    query = query.order("created_at", { ascending: false });
+    if (options.ownerId) query = query.eq("owner_id", options.ownerId);
+    if (options.query?.trim() && options.searchFields === "shared") query = query.or(textContainsFilter(["name", "description_markdown", "holder"], options.query));
+    else if (options.query?.trim()) query = query.textSearch("private_search_vector", options.query.trim(), { config: "simple", type: "websearch" });
+    query = query.order("created_at", { ascending: false }).order("id", { ascending: true });
     if (options.limit !== undefined || options.offset !== undefined) {
       const offset = options.offset ?? 0;
       query = query.range(offset, offset + Math.min(options.limit ?? 100, 200) - 1);
     }
+    if (options.signal) query = query.abortSignal(options.signal);
     return unwrap(await query, "Could not load inventory.").map(mapInventory);
+  },
+
+  async listPage(chronicleId: string, options: InventoryListOptions = {}): Promise<PageResult<InventoryRecord>> {
+    const pageSize = Math.min(Math.max(1, options.limit ?? 25), 100);
+    return toPageResult(await inventoryService.list(chronicleId, { ...options, limit: pageSize + 1 }), pageSize);
+  },
+
+  async get(chronicleId: string, id: string, signal?: AbortSignal): Promise<InventoryRecord | null> {
+    if (isDemoMode) return getDemoState().inventory.find((record) => record.chronicleId === chronicleId && record.id === id) ?? null;
+    let request = requireSupabase().from("inventory_items").select("*").eq("chronicle_id", chronicleId).eq("id", id);
+    if (signal) request = request.abortSignal(signal);
+    const row = unwrap(await request.maybeSingle(), "Could not load the inventory item.");
+    return row ? mapInventory(row) : null;
   },
 
   async create(input: InventoryInput): Promise<InventoryRecord> {

@@ -1,8 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { ATTACHMENT_SIGNED_URL_TTL_SECONDS } from "../_shared/attachment-signing.ts";
 import {
-  isLocalSupabaseBackend,
-  isLoopbackHostname,
+  createBrowserOriginPolicy,
 } from "../_shared/deployment.ts";
 
 interface RequestBody {
@@ -30,30 +29,17 @@ const SITE_URL = Deno.env.get("SITE_URL") ?? "http://localhost:5173";
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-const isLocalBackend = isLocalSupabaseBackend(SUPABASE_URL);
-const configuredOrigins = (Deno.env.get("ALLOWED_ORIGINS") ?? "")
-  .split(",")
-  .map((origin) => origin.trim())
-  .filter(Boolean);
-const siteOrigin = (() => {
-  try {
-    return new URL(SITE_URL).origin;
-  } catch {
-    return "";
-  }
-})();
-const allowedOrigins = new Set([
-  ...(siteOrigin && (isLocalBackend || !isLoopbackHostname(new URL(siteOrigin).hostname))
-    ? [siteOrigin]
-    : []),
-  ...(isLocalBackend ? ["http://localhost:5173", "http://127.0.0.1:5173"] : []),
-  ...configuredOrigins,
-]);
+const originPolicy = createBrowserOriginPolicy({
+  supabaseUrl: SUPABASE_URL,
+  siteUrl: SITE_URL,
+  allowedOrigins: Deno.env.get("ALLOWED_ORIGINS") ?? "",
+  previewHostnamePattern: Deno.env.get("VERCEL_PREVIEW_HOST_PATTERN") ?? "",
+});
 
 function corsHeaders(request: Request): Record<string, string> {
-  const origin = request.headers.get("origin") ?? "";
+  const origin = originPolicy.corsOrigin(request.headers.get("origin"));
   return {
-    ...(allowedOrigins.has(origin) ? { "Access-Control-Allow-Origin": origin } : {}),
+    ...(origin ? { "Access-Control-Allow-Origin": origin } : {}),
     "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Access-Control-Max-Age": "86400",
@@ -84,7 +70,7 @@ function bearerToken(request: Request): string | null {
 
 Deno.serve(async (request: Request): Promise<Response> => {
   const origin = request.headers.get("origin");
-  if (origin !== null && !allowedOrigins.has(origin)) {
+  if (!originPolicy.isAllowed(origin)) {
     return fail(request, 403, "origin_not_allowed", "This browser origin is not allowed.");
   }
   if (request.method === "OPTIONS") {

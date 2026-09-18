@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { seedData } from "./data";
@@ -135,4 +135,17 @@ describe("App portal routing", () => {
     expect(screen.queryByRole("heading", { name: "Create your chronicle profile" })).not.toBeInTheDocument();
     mocks.auth.profile.id = "profile-dora";
   });
+});
+
+it("keeps an open draft mounted after a background refresh error", async () => {
+  const portal = portalState();
+  mocks.portal = portal;
+  const view = render(<MemoryRouter initialEntries={["/quests"]}><App /></MemoryRouter>);
+  fireEvent.click(await screen.findByRole("button", { name: "Add quest" }));
+  const title = screen.getByRole("textbox", { name: "Title" });
+  fireEvent.change(title, { target: { value: "Unsubmitted draft" } });
+  mocks.portal = { ...portal, error: "Refresh failed" };
+  view.rerender(<MemoryRouter initialEntries={["/quests"]}><App /></MemoryRouter>);
+  expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("Unsubmitted draft");
+  expect(screen.getByText("Refresh failed")).toBeInTheDocument();
 });

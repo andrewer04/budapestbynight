@@ -1,4 +1,5 @@
 import { validationError } from "./errors";
+import { localeTag } from "./i18n";
 
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 export const ALLOWED_UPLOAD_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"] as const;
@@ -11,7 +12,7 @@ export function requireText(value: string, label: string, maximumLength = 10_000
   const normalized = value.trim();
   if (!normalized) throw validationError(`${label} is required.`);
   if (normalized.length > maximumLength) {
-    throw validationError(`${label} must be ${maximumLength.toLocaleString()} characters or fewer.`);
+    throw validationError(`${label} must be ${maximumLength.toLocaleString(localeTag)} characters or fewer.`);
   }
   return normalized;
 }
@@ -20,7 +21,7 @@ export function optionalText(value: string | null | undefined, maximumLength = 1
   const normalized = value?.trim() ?? "";
   if (!normalized) return null;
   if (normalized.length > maximumLength) {
-    throw validationError(`This value must be ${maximumLength.toLocaleString()} characters or fewer.`);
+    throw validationError(`This value must be ${maximumLength.toLocaleString(localeTag)} characters or fewer.`);
   }
   return normalized;
 }

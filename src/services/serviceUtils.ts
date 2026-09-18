@@ -1,4 +1,4 @@
-import type { ContentMetadata } from "../lib/models";
+import type { ContentMetadata, PageResult } from "../lib/models";
 import type { Json, Tables } from "../lib/database.types";
 import { StaleWriteError, toDataError } from "../lib/errors";
 
@@ -91,6 +91,14 @@ export function paginate<T>(records: T[], limit = 100, offset = 0): T[] {
   return records.slice(Math.max(0, offset), Math.max(0, offset) + Math.min(Math.max(1, limit), 200));
 }
 
+export function toPageResult<T>(records: T[], pageSize = 25): PageResult<T> {
+  const boundedSize = Math.min(Math.max(1, pageSize), 100);
+  return {
+    items: records.slice(0, boundedSize),
+    hasMore: records.length > boundedSize,
+  };
+}
+
 export function filterArchive<T extends { archivedAt: string | null }>(
   records: T[],
   archived: "exclude" | "include" | "only" = "exclude",
@@ -102,4 +110,10 @@ export function filterArchive<T extends { archivedAt: string | null }>(
 
 export function uniqueIds(ids: readonly string[]): string[] {
   return [...new Set(ids.filter(Boolean))];
+}
+
+/** Quote literal patterns for PostgREST's raw OR grammar. */
+export function textContainsFilter(columns: readonly string[], value: string): string {
+  const pattern = `%${value.trim().replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_")}%`;
+  return columns.map((column) => `${column}.ilike.${JSON.stringify(pattern)}`).join(",");
 }

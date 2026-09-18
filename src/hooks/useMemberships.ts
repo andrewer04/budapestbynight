@@ -8,7 +8,7 @@ import { useAsyncResource } from "./useAsyncResource";
 interface MembershipData { members: Membership[]; invitations: Invitation[] }
 const EMPTY: MembershipData = { members: [], invitations: [] };
 
-export function useMemberships() {
+export function useMemberships(enabled = true) {
   const { activeChronicle, permissions } = useChronicleContext();
   const canManageMembership = permissions.canManageMembership;
   const load = useCallback(async (): Promise<MembershipData> => {
@@ -19,7 +19,10 @@ export function useMemberships() {
     ]);
     return { members, invitations };
   }, [activeChronicle?.id, canManageMembership]);
-  const resource = useAsyncResource<MembershipData>(load, EMPTY, [load], "chronicles");
+  const resource = useAsyncResource<MembershipData>(load, EMPTY, [load], "chronicles", {
+    enabled,
+    resourceKey: "memberships",
+  });
   const requireChronicle = useCallback(() => { if (!activeChronicle) throw new Error("Choose a chronicle first."); return activeChronicle.id; }, [activeChronicle?.id]);
   const invite = useCallback(async (email: string, role: MembershipRole = "player", characterId: string | null = null) => { const value = await membershipService.invite(requireChronicle(), email, role, characterId); await resource.retry(); return value; }, [requireChronicle, resource.retry]);
   const resend = useCallback(async (email: string, role: MembershipRole = "player") => { const value = await membershipService.resend(requireChronicle(), email, role); await resource.retry(); return value; }, [requireChronicle, resource.retry]);

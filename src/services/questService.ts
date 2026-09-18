@@ -1,5 +1,5 @@
 import type { ContentVisibility, Json, Tables, TablesInsert, TablesUpdate } from "../lib/database.types";
-import type { ArchiveFilter, PageOptions, QuestRecord, VersionStamp } from "../lib/models";
+import type { ArchiveFilter, PageOptions, PageResult, QuestRecord, VersionStamp } from "../lib/models";
 import { StaleWriteError } from "../lib/errors";
 import { isDemoMode, requireSupabase } from "../lib/supabase";
 import { optionalText, requireText } from "../lib/validation";
@@ -10,6 +10,7 @@ import {
   matchesVersion,
   nextVersion,
   paginate,
+  toPageResult,
   requireAggregateRow,
   requireUpdatedRow,
   uniqueIds,
@@ -18,6 +19,8 @@ import {
 
 export interface QuestListOptions extends PageOptions, ArchiveFilter {
   status?: QuestRecord["status"];
+  owner?: string;
+  query?: string;
 }
 
 export interface QuestInput {
@@ -46,6 +49,12 @@ export const questService = {
       let records = getDemoState().quests.filter((quest) => quest.chronicleId === chronicleId);
       records = filterArchive(records, options.archived);
       if (options.status) records = records.filter((quest) => quest.status === options.status);
+      if (options.owner) records = records.filter((quest) => quest.owner === options.owner);
+      if (options.query) {
+        const search = options.query.toLocaleLowerCase();
+        records = records.filter((quest) => `${quest.title} ${quest.description} ${quest.location}`.toLocaleLowerCase().includes(search));
+      }
+      records = [...records].sort((left, right) => right.createdAt.localeCompare(left.createdAt) || left.id.localeCompare(right.id));
       return paginate(records, options.limit, options.offset);
     }
 
@@ -53,13 +62,30 @@ export const questService = {
     let query = client.from("quests").select("*").eq("chronicle_id", chronicleId);
     if (options.archived !== "include") query = options.archived === "only" ? query.not("archived_at", "is", null) : query.is("archived_at", null);
     if (options.status) query = query.eq("status", options.status);
-    query = query.order("created_at", { ascending: false });
+    if (options.owner) query = query.eq("owner_label", options.owner);
+    if (options.query) query = query.ilike("title", `%${options.query.replaceAll("%", "\\%").replaceAll("_", "\\_")}%`);
+    query = query.order("created_at", { ascending: false }).order("id", { ascending: true });
     if (options.limit !== undefined || options.offset !== undefined) {
       const offset = options.offset ?? 0;
       query = query.range(offset, offset + Math.min(options.limit ?? 100, 200) - 1);
     }
+    if (options.signal) query = query.abortSignal(options.signal);
     const rows = unwrap(await query, "Could not load quests.");
     return attachLinks(rows, chronicleId);
+  },
+
+  async listPage(chronicleId: string, options: QuestListOptions = {}): Promise<PageResult<QuestRecord>> {
+    const pageSize = Math.min(Math.max(1, options.limit ?? 25), 100);
+    return toPageResult(await questService.list(chronicleId, { ...options, limit: pageSize + 1 }), pageSize);
+  },
+
+  async getMany(chronicleId: string, questIds: readonly string[], signal?: AbortSignal): Promise<QuestRecord[]> {
+    const ids = [...new Set(questIds)].filter(Boolean);
+    if (!ids.length) return [];
+    if (isDemoMode) return getDemoState().quests.filter((quest) => quest.chronicleId === chronicleId && ids.includes(quest.id));
+    let query = requireSupabase().from("quests").select("*").eq("chronicle_id", chronicleId).in("id", ids).order("created_at", { ascending: false }).order("id");
+    if (signal) query = query.abortSignal(signal);
+    return attachLinks(unwrap(await query, "Could not load related quests."), chronicleId);
   },
 
   async create(input: QuestInput): Promise<QuestRecord> {

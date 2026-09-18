@@ -1,89 +1,92 @@
-# Budapest by Night — Production Portal Plan
+# Frontend reliability and Vercel readiness
 
 ## Summary
 
-Convert the React/Vite prototype into an invite-only player portal using Supabase for Postgres, authentication, storage, and server-enforced permissions, with Vercel hosting. The first release serves players; Storyteller roles and visibility rules exist in the backend but Storyteller screens and scheduled-reveal controls remain deferred.
+Resolve all six review findings while preserving the current visual design, React/Vite stack, Supabase authorization, and deployment-level Hungarian/English language selection.
 
-Preserve `gui_specification.md` as the product and visual reference.
+Use **TanStack Query** for frontend data management and support **authenticated previews for every PR**, backed by a separate preview Supabase project.
 
-## Architecture and Security
+## Implementation changes
 
-- Keep the existing React/Vite interface and introduce a typed data-access layer using the Supabase JavaScript client.
-- Replace `localStorage` and seeded runtime state with Supabase queries and mutations; retain seed data for development and initial chronicle migration.
-- Use email magic-link authentication. Bootstrap the first administrator through Supabase, then provide an administrator-only membership and invitation screen.
-- Store chronicle membership separately from user profiles. Every player may create and edit shared content; only administrators manage invitations and membership.
-- Support `shared`, `private`, `storyteller_only`, and `scheduled_reveal` visibility values in the schema. Initial player forms expose only shared and private.
-- Enable RLS and least-privilege grants on every exposed table:
-  - Shared rows: readable and writable by chronicle members.
-  - Private rows: readable and writable by their owner; readable by Storytellers.
-  - Storyteller-only rows: accessible only to Storytellers.
-  - Scheduled rows: accessible to Storytellers until `reveal_at`, then chronicle members.
-- Never expose the Supabase service-role key to the browser. Use a protected Supabase Edge Function for invitations.
-- Store schema changes, grants, RLS policies, indexes, seed data, and policy tests as versioned migrations.
+### 1. Replace DOM-based localization
 
-## Data and Public Interfaces
+- Replace the translation observer with typed English/Hungarian message dictionaries and a render-time `t(key, parameters)` helper.
+- Translate interface copy, accessible labels, validation messages, and enum display labels explicitly. Never translate stored names, Markdown, search excerpts, or other user-authored content.
+- Give every select option an explicit, language-independent value. Preserve existing database enums and normalize values through typed mappings.
+- Keep Hungarian as the default and English as the deployment override. Use the configured locale for date and number formatting.
+- Remove the observer only after all current interface translations have moved into React.
 
-- Add core tables for profiles, chronicles, memberships, sessions, quests, characters, NPCs, locations, inventory, boons, wishlist entries, private notes, homebrew rules, attachments, and shared activity events.
-- Give content records `chronicle_id`, visibility, owner where applicable, creator, timestamps, archive timestamp, and optional reveal timestamp.
-- Model player characters and NPCs through a shared subject identity so boon debtors and creditors use real foreign keys while retaining historical display labels.
-- Use explicit indexed relationship tables for session, quest, NPC, and location connections.
-- Archive sessions, quests, boons, notes, and inventory records instead of hard-deleting them.
-- Generate database TypeScript types and replace the monolithic chronicle hook with feature services/hooks for authentication, sessions, quests, notes, inventory, boons, world records, membership, uploads, and search.
-- Add an authenticated chronicle context exposing the current profile, membership, role, permissions, and active chronicle.
-- Store recaps, rules, descriptions, and notes as Markdown. Disable raw HTML and sanitize rendered links and output.
+### 2. Introduce route-based queries and background refresh
 
-## Functional Implementation
+- Add a pinned TanStack Query v5 dependency. Retain the existing service layer, domain types, mutation RPCs, and stale-write checks.
+- Replace the global collection-loading dependency with feature queries mounted by the active route or tab. Keep authentication and membership verification as application-wide gates.
+- Use memory-only caching: 30-second freshness, five-minute inactive retention, background refresh on reconnect/window focus, and one automatic retry for transient reads. Never automatically retry mutations or permission/conflict errors. These are explicit overrides of [TanStack Query defaults](https://tanstack.com/query/latest/docs/framework/react/guides/important-defaults).
+- Include user, chronicle, membership access version, resource, and query parameters in cache keys. Cancel requests and discard the cache when identity or access changes; pass cancellation signals through supported Supabase reads.
+- Update cached records from successful mutations and invalidate affected lists, relationships, search results, and dashboard summaries. Background refresh must retain the page, modal, and draft. A refresh failure must not turn an already successful save into a failed save.
 
-- Complete create, edit, archive, restore, validation, loading, error, retry, and permission-denied states for every content type.
-- Add onboarding after the first magic-link sign-in for display name, character name, and optional avatar.
-- Preserve the current navigation, responsive layouts, design tokens, cross-linked records, and privacy indicators.
-- Add administrator membership management with invite, resend invite, revoke membership, and administrator designation actions.
-- Implement two isolated search paths:
-  - Shared Postgres full-text search over sessions, quests, NPCs, locations, rules, and shared inventory.
-  - Owner-scoped private search for notes and private inventory.
-- Use generated `tsvector` columns and GIN indexes. Private content must never enter shared search documents, counts, feeds, or results.
-- Store portraits, location images, and handouts in private Supabase Storage buckets. Permit JPEG, PNG, WebP, and PDF files up to 10 MB; reject executable and unrecognized types.
-- Serve files through authorization-checked signed URLs and apply the same chronicle, owner, and visibility rules to storage objects.
-- Record activity only for shared-content changes. Never emit private-note or private-inventory activity.
-- Handle stale or concurrent edits with an `updated_at` precondition and prompt the user to reload before overwriting newer content.
+| Surface | Loading behavior |
+|---|---|
+| Application shell | Profile, membership, primary character, and avatar only |
+| Dashboard | Independent, bounded widget queries; server counts for boon totals |
+| Chronicle | Paginated sessions; direct session lookup and related records for details |
+| Quests | Independently paginated status columns with server-side filters |
+| Coterie, World, My Space | Fetch only the active tab; load editor reference choices on demand |
+| Search, administration | Fetch when opened; membership administration remains role-gated |
 
-## Delivery Sequence
+- Use 25-row pages with deterministic ordering and an ID tie-breaker. Fetch one extra row to establish whether another page exists.
+- Apply search, owner, status, and archive filters before pagination. Store filters and page position in URL parameters; reset pagination when filters change.
+- Fetch detail records directly by ID and related labels by referenced IDs. Search results and editor selections must work even when their records are outside the loaded page.
+- Give each route/widget its own loading, empty, error, and retry presentation. Never interpret an unloaded collection as an empty result.
 
-1. Add Supabase configuration, environment validation, migrations, generated types, and local development setup.
-2. Implement authentication, onboarding, chronicle membership, invitations, and role-aware application routing.
-3. Create schema, indexes, RLS policies, policy tests, and seed migration.
-4. Add the frontend data-access layer and replace local state feature by feature.
-5. Complete shared content CRUD: chronicle, quests, NPCs, locations, characters, inventory, boons, wishlist, and rules.
-6. Complete private notes and private inventory with owner-only access.
-7. Add full-text search, uploads, signed media access, activity metadata, and archive/restore behavior.
-8. Add administrator membership management.
-9. Run accessibility, privacy, integration, and browser QA.
-10. Deploy preview and production environments to Vercel, apply production migrations, seed the chronicle, configure the first administrator, and verify backup restoration.
+### 3. Make confirmations and editors reliable
 
-## Test Plan and Acceptance Criteria
+- Give `ConfirmDialog` ownership of its async confirmation lifecycle: prevent duplicate submissions, announce progress, catch errors, remain open after failure, and close only after success.
+- Apply this behavior to archive, revoke, release, and comparable confirmation flows. Retain actionable stale-write errors without automatically overwriting newer data.
+- Add a shared editor guard that compares the current draft with its opening snapshot, including controlled Markdown and file inputs. Returning to the original values clears the dirty flag.
+- Route Escape, backdrop clicks, close/cancel buttons, in-app navigation, and intentional sign-out through the same discard decision. Show **Keep editing** and **Discard changes**, with Keep editing focused initially.
+- Block dismissal during saving. Register `beforeunload` only while dirty or saving; use the browser’s native warning for refresh/tab close.
+- Use React Router’s data router and `useBlocker` for navigation protection while preserving existing URLs and lazy pages. Display discard confirmation within the active dialog so focus traps do not compete.
+- Session expiration or revoked access must still clear protected data immediately.
 
-- Use unit tests for validation, Markdown sanitization, permission helpers, and data transformations.
-- Use component tests for loading, empty, error, privacy, edit, archive, and permission-denied states.
-- Use database tests for every RLS policy with anonymous, member A, member B, administrator, and Storyteller identities.
-- Use end-to-end tests for:
-  - Invite and magic-link sign-in.
-  - Find the clue from the latest session.
-  - Record and fulfill a boon involving an NPC.
-  - Add and edit a shared inventory item.
-  - Create a private note and prove another player cannot query or search it.
-  - Navigate from an NPC to a connected location.
-  - Review next-session priorities.
-  - Upload and retrieve an authorized handout.
-  - Archive and restore historical content.
-- Verify keyboard operation, focus management, WCAG AA contrast, screen-reader labels, and mobile layouts at 390 px and desktop layouts at 1440 px.
-- Require a clean production build, no relevant browser console errors, successful migration replay on an empty database, passing RLS tests, and a documented backup restore check before launch.
-- Use OWASP ASVS authentication, session, access-control, input-validation, and upload requirements as the production security checklist.
+### 4. Validate configuration and support every PR preview
 
-## Assumptions and Deferred Work
+- Extract environment parsing into a pure module usable by both build tooling and browser startup.
+- Fail production builds for missing/invalid Supabase URL, public key, or site origin, and reject privileged keys without printing their contents.
+- Remove throwing Supabase initialization from module evaluation. Validate bootstrap configuration before mounting auth providers and render a safe configuration-error screen if initialization fails.
+- Production requires an explicit HTTPS `VITE_SITE_URL`. Vercel Preview builds derive their callback origin from `VERCEL_BRANCH_URL`, falling back to `VERCEL_URL`; both require an added HTTPS scheme. Local development retains explicit localhost configuration. [Vercel environment documentation](https://vercel.com/docs/environment-variables/system-environment-variables)
+- Configure preview Supabase Auth redirects for this project’s preview hostnames and the exact callback path. Production retains exact origin allowlisting. Preserve the existing token-hash email-template contract. [Supabase redirect documentation](https://supabase.com/docs/guides/auth/redirect-urls)
+- Centralize Edge Function origin validation. Enable a project-and-account-scoped preview hostname pattern only in the preview backend, alongside existing explicit origins.
+- For browser invitation requests, derive the callback from the validated request origin. Requests without an origin retain the configured server fallback. Never accept an arbitrary client-supplied redirect.
+- Apply the same origin policy to invitation, upload, and attachment-signing functions. Preserve authentication, role checks, and existing CSP restrictions.
+- Update deployment instructions with the required frontend variables, backend settings, and preview hostname configuration.
 
-- The schema supports multiple chronicles, but the first deployment contains one chronicle and no chronicle-creation UI.
-- All players may edit shared records; administrators alone manage membership.
-- Storyteller authorization is implemented now, but Storyteller dashboards, secrets management, and scheduled-reveal editing are deferred.
-- Chat, advanced notifications, full character sheets, dashboard customization, and session-preparation tools remain out of scope.
-- Vercel hosts the frontend; Supabase hosts Auth, Postgres, Edge Functions, and private storage.
-- Production must use a Supabase tier with daily backups; point-in-time recovery is optional for the first release.
+### 5. Optimize the background assets
+
+- Preserve the artwork and produce mobile and desktop WebP/AVIF variants, capped at approximately 768 and 1920 pixels wide.
+- Target at most **150 KB mobile** and **400 KB desktop** per selected background, adjusting encoding quality after visual comparison.
+- Replace PNG references throughout authentication, dashboard, and detail backgrounds using responsive CSS and format selection with WebP fallback.
+- Keep source PNGs outside the publicly deployed asset directory. Ensure each viewport downloads only its selected background variant.
+
+## Interfaces and compatibility
+
+- Introduce typed translation keys and interpolation parameters.
+- Extend collection services with filters, pagination, and cancellation; return `PageResult<T> = { items: T[]; hasMore: boolean }`. Add direct record/relationship lookups and dedicated count queries where necessary.
+- Replace whole-portal page props with feature-specific query results and mutation actions. Keep existing write payloads, visibility rules, and version preconditions.
+- Add shared dialog dismissal/dirty-state contracts and async confirmation handling.
+- No database schema changes or migrations are planned. Query changes use existing tables, RLS, and RPCs; demo adapters must follow the same frontend contracts.
+
+## Verification and delivery
+
+Implement in this order: localization, shared dialog behavior, configuration/previews, query refactor, asset optimization.
+
+- **Localization:** exercise real forms in both languages; verify canonical submitted values and unchanged user content.
+- **Queries:** verify route-specific requests, pagination beyond the first page, correct counts, uncached detail links, targeted invalidation, and independent widget failures.
+- **Access isolation:** verify logout/account/chronicle/role changes clear cached data and late responses cannot restore it.
+- **Mutations:** test slow requests, repeated clicks, rejected requests, conflicts, successful saves followed by failed refreshes, and draft preservation.
+- **Editors:** test every dismissal path, browser Back, refresh warnings, changed-then-restored fields, focus restoration, and pending-save behavior.
+- **Configuration:** test missing, malformed, privileged, local, production, and preview settings; reject unrelated preview origins and verify invitation callback selection.
+- Run `npm run verify`, database authorization tests against the local stack, and relevant Edge Function checks.
+- Validate desktop and mobile rendering at 1440 px and 390 px, including keyboard operation, console errors, and actual image transfer sizes.
+- On an authenticated PR preview, verify deep-link reloads, magic links, invitations, uploads, signed downloads, and archive/restore. Release the verified commit to production only after these checks pass.
+
+Actual Vercel project/account identifiers and Supabase credentials are deployment configuration inputs. Provisioning infrastructure and publishing production are separate execution steps from preparing these code changes.

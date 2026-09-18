@@ -1,3 +1,5 @@
+import { localeTag } from "../lib/i18n";
+
 export interface ValidationIssue {
   field: string;
   code: string;
@@ -47,7 +49,7 @@ function requiredText(
       issue(
         field,
         "too_long",
-        `${label} must be ${maximumLength.toLocaleString()} characters or fewer.`,
+        `${label} must be ${maximumLength.toLocaleString(localeTag)} characters or fewer.`,
       ),
     );
   }
@@ -70,7 +72,7 @@ function optionalText(
       issue(
         field,
         "too_long",
-        `${label} must be ${maximumLength.toLocaleString()} characters or fewer.`,
+        `${label} must be ${maximumLength.toLocaleString(localeTag)} characters or fewer.`,
       ),
     );
   }

@@ -1,16 +1,21 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { Layout } from "./components/Layout";
 import { SearchPanel } from "./components/SearchPanel";
-import { ErrorState, LoadingState, PermissionDenied } from "./components/ui";
+import { Button, ErrorState, InlineNotice, LoadingState, PermissionDenied } from "./components/ui";
 import { useAuth } from "./context/AuthContext";
 import { useChronicleContext } from "./context/ChronicleContext";
-import { usePortalState } from "./hooks/usePortalState";
+import { usePortalState, type PortalResource } from "./hooks/usePortalState";
+import { usePortalShell } from "./hooks/usePortalShell";
+import { useBoonCounts } from "./hooks/useBoonCounts";
 import { isDemoMode } from "./lib/supabase";
+import { queryClient } from "./lib/queryClient";
 import { AuthPage } from "./pages/AuthPage";
 import { NoMembershipPage } from "./pages/NoMembershipPage";
 import { OnboardingPage, type OnboardingValues } from "./pages/OnboardingPage";
 import { uploadService } from "./services/uploadService";
+import { EditorGuardProvider, useEditorGuard } from "./components/EditorGuard";
+import { t } from "./lib/i18n";
 
 const AdminMembershipPage = lazy(() => import("./pages/AdminMembershipPage").then((module) => ({ default: module.AdminMembershipPage })));
 const ChroniclePage = lazy(() => import("./pages/ChroniclePage").then((module) => ({ default: module.ChroniclePage })));
@@ -23,27 +28,37 @@ const WorldPage = lazy(() => import("./pages/WorldPage").then((module) => ({ def
 export function App() {
   const auth = useAuth();
   const chronicle = useChronicleContext();
+  const previousAccessRef = useRef<string | null>(null);
+  const currentAccess = `${auth.user?.id ?? "anonymous"}:${chronicle.membership?.id ?? "none"}:${chronicle.membership?.role ?? "none"}:${chronicle.membership?.status ?? "none"}:${chronicle.membership?.updatedAt ?? "none"}`;
 
-  if (auth.status === "loading") return <LoadingState label="Restoring your secure session…" />;
+  useEffect(() => {
+    if (previousAccessRef.current !== null && previousAccessRef.current !== currentAccess) {
+      void queryClient.cancelQueries();
+      queryClient.clear();
+    }
+    previousAccessRef.current = currentAccess;
+  }, [currentAccess]);
+
+  if (auth.status === "loading") return <LoadingState label={t("Restoring your secure session…")} />;
   if (auth.status === "error") {
-    return <ErrorState title="Sign-in could not be restored" message={auth.error?.message ?? "Try signing in again."} onRetry={() => void auth.retry()} onSignOut={() => void auth.signOut().catch(() => undefined)} />;
+    return <ErrorState title={t("Sign-in could not be restored")} message={auth.error?.message ?? t("Try signing in again.")} onRetry={() => void auth.retry()} onSignOut={() => void auth.signOut().catch(() => undefined)} />;
   }
   if (auth.status === "unauthenticated" || !auth.user) {
     return <AuthPage onRequestLink={auth.signInWithMagicLink} error={auth.error?.message} />;
   }
   if (!auth.profile || auth.profile.id !== auth.user.id) {
-    return <LoadingState label="Verifying your chronicle profile…" />;
+    return <LoadingState label={t("Verifying your chronicle profile…")} />;
   }
 
-  if (chronicle.status === "idle" || chronicle.status === "loading") return <LoadingState label="Checking your chronicle invitation…" />;
+  if (chronicle.status === "idle" || chronicle.status === "loading") return <LoadingState label={t("Checking your chronicle invitation…")} />;
   if (chronicle.status === "error") {
-    return <ErrorState title="Chronicle access could not be checked" message={chronicle.error?.message ?? "Try again."} onRetry={() => void chronicle.retry()} />;
+    return <ErrorState title={t("Chronicle access could not be checked")} message={chronicle.error?.message ?? t("Try again.")} onRetry={() => void chronicle.retry()} />;
   }
   if (chronicle.status === "no_membership" || !chronicle.activeChronicle) {
     return <NoMembershipPage email={auth.user.email ?? undefined} onSignOut={auth.signOut} />;
   }
   if (!chronicle.membership || chronicle.membership.profileId !== auth.user.id) {
-    return <LoadingState label="Checking your chronicle invitation…" />;
+    return <LoadingState label={t("Checking your chronicle invitation…")} />;
   }
 
   if (!auth.profile.onboardingCompleted) {
@@ -89,11 +104,25 @@ async function completeOnboarding(
 }
 
 function Portal() {
+  return <EditorGuardProvider><PortalContent /></EditorGuardProvider>;
+}
+
+function PortalContent() {
   const auth = useAuth();
   const chronicle = useChronicleContext();
-  const portal = usePortalState();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const editorGuard = useEditorGuard();
   const [searchOpen, setSearchOpen] = useState(false);
-  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const resources = useMemo(() => resourcesForRoute(location.pathname, location.search), [location.pathname, location.search]);
+  const shell = usePortalShell();
+  const portal = usePortalState(resources, location.pathname, location.search, shell.primaryCharacter?.subjectId);
+  const boonCounts = useBoonCounts(shell.primaryCharacter?.subjectId, location.pathname === "/");
+  const readyRoute = useRef<string | null>(null);
+  if (readyRoute.current !== location.pathname) readyRoute.current = null;
+  if (!portal.loading && !portal.error) readyRoute.current = location.pathname;
+  const keepRoute = readyRoute.current === location.pathname;
+  const portalPage = portal.page ?? { index: 0, hasMore: false };
 
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
@@ -106,24 +135,6 @@ function Portal() {
     return () => window.removeEventListener("keydown", handleShortcut);
   }, []);
 
-  const avatarAttachment = portal.state.attachments.find((attachment) => attachment.storagePath === auth.profile?.avatarPath);
-  useEffect(() => {
-    let active = true;
-    let objectUrl: string | null = null;
-    setAvatarUrl(null);
-    if (avatarAttachment) {
-      void portal.sessionActions.openAttachment(avatarAttachment).then((url) => {
-        if (!active) return;
-        objectUrl = url.startsWith("blob:") ? url : null;
-        setAvatarUrl(url);
-      }).catch(() => undefined);
-    }
-    return () => {
-      active = false;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [avatarAttachment?.id, avatarAttachment?.revision, portal.sessionActions.openAttachment]);
-
   const membershipActions = useMemo(() => ({
     invite: portal.memberships.invite,
     resend: portal.memberships.resend,
@@ -132,30 +143,30 @@ function Portal() {
     retry: () => void portal.memberships.retry(),
   }), [portal.memberships.invite, portal.memberships.resend, portal.memberships.retry, portal.memberships.revoke, portal.memberships.setRole]);
 
-  if (portal.loading) return <LoadingState label="Loading chronicle records…" />;
-  if (portal.error) return <ErrorState message={portal.error} onRetry={() => void portal.retry()} />;
   if (!auth.profile || !chronicle.activeChronicle || !chronicle.role) return <LoadingState />;
   const profile = auth.profile;
-  const primaryCharacter = portal.state.characters.find((character) => character.id === chronicle.membership?.primaryCharacterId);
+  const primaryCharacter = shell.primaryCharacter;
   const currentCharacterSubjectId = primaryCharacter?.subjectId;
 
   return (
     <Layout
       onOpenSearch={() => setSearchOpen(true)}
-      profile={{ displayName: auth.profile.displayName, characterName: primaryCharacter?.characterName, avatarUrl }}
+      profile={{ displayName: auth.profile.displayName, characterName: primaryCharacter?.name, avatarUrl: shell.avatarUrl }}
       chronicleName={chronicle.activeChronicle.name}
       role={chronicle.role}
       canManageMembership={chronicle.permissions.canManageMembership}
-      onSignOut={auth.signOut}
+      onSignOut={() => editorGuard.request(() => { void auth.signOut(); })}
       demoMode={isDemoMode}
     >
-      <Suspense fallback={<LoadingState label="Opening this chronicle section…" />}>
+      {location.pathname !== "/" && !keepRoute && portal.loading ? <LoadingState label={t("Loading chronicle records…")} /> : location.pathname !== "/" && !keepRoute && portal.error
+        ? <ErrorState message={portal.error} onRetry={() => void portal.retry()} />
+        : <>{portal.error && location.pathname !== "/" ? <InlineNotice tone="danger">{portal.error} <Button variant="ghost" onClick={() => void portal.retry(false)}>{t("Retry")}</Button></InlineNotice> : null}<Suspense fallback={<LoadingState label={t("Opening this chronicle section…")} />}>
       <Routes>
-        <Route path="/" element={<Dashboard state={portal.state} currentPlayerName={auth.profile.displayName} currentSubjectId={currentCharacterSubjectId} />} />
+        <Route path="/" element={<Dashboard state={portal.state} boonCounts={boonCounts.counts} resources={{ ...portal.queryStates, boons: { loading: boonCounts.loading, error: boonCounts.error?.message ?? null, retry: boonCounts.retry } }} currentPlayerName={auth.profile.displayName} currentSubjectId={currentCharacterSubjectId} />} />
         <Route path="/auth/callback" element={<Navigate to="/" replace />} />
         <Route path="/chronicle" element={<ChroniclePage state={portal.state} actions={portal.sessionActions} canEdit={chronicle.permissions.canEditShared} />} />
         <Route path="/chronicle/sessions/:sessionId" element={<ChroniclePage state={portal.state} actions={portal.sessionActions} canEdit={chronicle.permissions.canEditShared} />} />
-        <Route path="/quests" element={<QuestsPage state={portal.state} actions={portal.questActions} canEdit={chronicle.permissions.canEditShared} />} />
+        <Route path="/quests" element={<QuestsPage state={portal.state} actions={portal.questActions} columnPages={portal.questPages} canEdit={chronicle.permissions.canEditShared} />} />
         <Route path="/coterie" element={<CoteriePage state={portal.state} actions={portal.coterieActions} currentPlayerName={auth.profile.displayName} currentSubjectId={currentCharacterSubjectId} currentProfileId={auth.profile.id} currentRole={chronicle.role} primaryCharacterId={chronicle.membership?.primaryCharacterId ?? undefined} canEdit={chronicle.permissions.canEditShared} />} />
         <Route path="/coterie/characters/:characterId" element={<CoteriePage state={portal.state} actions={portal.coterieActions} currentPlayerName={auth.profile.displayName} currentSubjectId={currentCharacterSubjectId} currentProfileId={auth.profile.id} currentRole={chronicle.role} primaryCharacterId={chronicle.membership?.primaryCharacterId ?? undefined} canEdit={chronicle.permissions.canEditShared} />} />
         <Route path="/my-space" element={<MySpacePage state={portal.state} actions={portal.mySpaceActions} currentProfileId={auth.profile.id} />} />
@@ -164,11 +175,65 @@ function Portal() {
         <Route path="/world/locations/:locationId" element={<WorldPage state={portal.state} actions={portal.worldActions} canEdit={chronicle.permissions.canEditShared} />} />
         <Route path="/admin/members" element={chronicle.permissions.canManageMembership
           ? <AdminMembershipPage memberships={portal.memberships.members} invitations={portal.memberships.invitations} characters={portal.state.characters} actions={membershipActions} loading={portal.memberships.loading} error={portal.memberships.error} currentProfileId={auth.profile.id} />
-          : <div className="page"><PermissionDenied message="Only chronicle administrators can manage invitations and membership." /></div>} />
+          : <div className="page"><PermissionDenied message={t("Only chronicle administrators can manage invitations and membership.")} /></div>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       </Suspense>
+      {!new URLSearchParams(location.search).has("record") && (portalPage.index > 0 || portalPage.hasMore) ? <nav className="pagination" aria-label={t("Page {page}", { page: portalPage.index + 1 })}>
+        <Button variant="secondary" disabled={portalPage.index === 0} onClick={() => navigateToPage(location.pathname, location.search, portalPage.index - 1, navigate)}>{t("Previous")}</Button>
+        <span>{t("Page {page}", { page: portalPage.index + 1 })}</span>
+        <Button variant="secondary" disabled={!portalPage.hasMore} onClick={() => navigateToPage(location.pathname, location.search, portalPage.index + 1, navigate)}>{t("Next")}</Button>
+      </nav> : null}</>}
       {searchOpen ? <SearchPanel state={portal.state} onClose={() => setSearchOpen(false)} searchShared={portal.searchShared} /> : null}
     </Layout>
   );
+}
+
+function navigateToPage(pathname: string, search: string, page: number, navigate: ReturnType<typeof useNavigate>) {
+  const params = new URLSearchParams(search);
+  if (page <= 0) params.delete("page");
+  else params.set("page", String(page + 1));
+  navigate({ pathname, search: params.toString() });
+}
+
+function resourcesForRoute(pathname: string, search: string): ReadonlySet<PortalResource> {
+  const resources = new Set<PortalResource>();
+  if (pathname === "/") {
+    (["activity", "inventory", "notes", "quests", "sessions", "world"] as const)
+      .forEach((resource) => resources.add(resource));
+  } else if (pathname.startsWith("/chronicle")) {
+    resources.add("sessions");
+    resources.add("quests");
+    resources.add("world");
+    resources.add("uploads");
+  } else if (pathname.startsWith("/quests")) {
+    resources.add("quests");
+  } else if (pathname.startsWith("/coterie")) {
+    const tab = new URLSearchParams(search).get("tab") ?? "inventory";
+    if (tab === "inventory") resources.add("inventory");
+    if (tab === "boons") {
+      resources.add("boons");
+      resources.add("sessions");
+      resources.add("world");
+    }
+    if (tab === "characters") {
+      resources.add("memberships");
+      resources.add("world");
+    }
+    if (tab === "wishlist") resources.add("world");
+  } else if (pathname.startsWith("/my-space")) {
+    resources.add("notes");
+    resources.add("inventory");
+  } else if (pathname.startsWith("/world/")) {
+    resources.add("world");
+    resources.add("sessions");
+    resources.add("quests");
+    resources.add("boons");
+  } else if (pathname.startsWith("/world")) {
+    resources.add("world");
+  } else if (pathname.startsWith("/admin/members")) {
+    resources.add("memberships");
+    resources.add("world");
+  }
+  return resources;
 }

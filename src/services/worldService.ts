@@ -1,18 +1,20 @@
 import type { ContentVisibility, Json, Tables, TablesInsert, TablesUpdate } from "../lib/database.types";
 import type {
+  ArchiveFilter,
   CharacterRecord,
   HomebrewRuleRecord,
   LocationRecord,
   NpcRecord,
+  PageOptions,
   SubjectRecord,
   VersionStamp,
   WishlistRecord,
 } from "../lib/models";
-import { DataError, StaleWriteError, permissionDenied, validationError } from "../lib/errors";
+import { DataError, StaleWriteError, permissionDenied, toDataError, validationError } from "../lib/errors";
 import { isDemoMode, requireSupabase } from "../lib/supabase";
 import { optionalText, requireText } from "../lib/validation";
 import { getDemoState, newDemoId, updateDemoState, type DemoState } from "./demoStore";
-import { mapContentMetadata, matchesVersion, nextVersion, requireAggregateRow, requireUpdatedRow, uniqueIds, unwrap } from "./serviceUtils";
+import { textContainsFilter, mapContentMetadata, matchesVersion, nextVersion, requireAggregateRow, requireUpdatedRow, uniqueIds, unwrap } from "./serviceUtils";
 
 export interface WorldData {
   subjects: SubjectRecord[];
@@ -21,6 +23,14 @@ export interface WorldData {
   locations: LocationRecord[];
   wishlist: WishlistRecord[];
   rules: HomebrewRuleRecord[];
+  hasMore?: boolean;
+}
+
+export type WorldCollection = "subjects" | "characters" | "npcs" | "locations" | "wishlist" | "rules";
+
+export interface WorldListOptions extends PageOptions, ArchiveFilter {
+  collections?: readonly WorldCollection[];
+  query?: string;
 }
 
 interface BaseWorldInput {
@@ -98,43 +108,161 @@ export interface WishlistInput extends BaseWorldInput {
 export type WishlistPatch = Partial<Omit<WishlistInput, "chronicleId" | "createdBy">>;
 
 export const worldService = {
-  async list(chronicleId: string, includeArchived = false): Promise<WorldData> {
+  async list(chronicleId: string, includeArchivedOrOptions: boolean | WorldListOptions = false): Promise<WorldData> {
+    const options: WorldListOptions = typeof includeArchivedOrOptions === "boolean"
+      ? { archived: includeArchivedOrOptions ? "include" : "exclude" }
+      : includeArchivedOrOptions;
+    const selected = new Set<WorldCollection>(options.collections ?? ["subjects", "characters", "npcs", "locations", "wishlist", "rules"]);
+    const needsSubjects = selected.has("subjects") || selected.has("characters");
+    const pageSize = options.limit === undefined ? null : Math.min(Math.max(1, options.limit), 100);
+    const offset = Math.max(0, options.offset ?? 0);
+    const queryText = options.query?.trim().toLocaleLowerCase() ?? "";
+    const likeQuery = options.query?.trim().replaceAll("%", "\\%").replaceAll("_", "\\_");
+    const page = <T,>(records: T[]): T[] => pageSize === null ? records : records.slice(offset, offset + pageSize + 1);
+    const finish = <T,>(records: T[]): T[] => pageSize === null ? records : records.slice(0, pageSize);
     if (isDemoMode) {
       const current = getDemoState();
-      const active = <T extends { archivedAt?: string | null }>(rows: T[]) => includeArchived ? rows : rows.filter((row) => !row.archivedAt);
+      const archive = <T extends { archivedAt?: string | null }>(rows: T[]) => options.archived === "include" ? rows
+        : rows.filter((row) => options.archived === "only" ? Boolean(row.archivedAt) : !row.archivedAt);
+      const matches = (values: Array<string | null | undefined>) => !queryText || values.some((value) => value?.toLocaleLowerCase().includes(queryText));
+      const characters = selected.has("characters") ? page(archive(current.characters).filter((row) => matches([row.name, row.clan, row.description]))) : [];
+      const npcs = selected.has("npcs") ? page(archive(current.npcs).filter((row) => matches([row.name, row.alias, row.faction, row.relationship]))) : [];
+      const locations = selected.has("locations") ? page(archive(current.locations).filter((row) => matches([row.name, row.district, row.description]))) : [];
+      const wishlist = selected.has("wishlist") ? page(archive(current.wishlist).filter((row) => matches([row.name, row.category]))) : [];
+      const rules = selected.has("rules") ? page(archive(current.rules).filter((row) => matches([row.title, row.category, row.body]))) : [];
+      const hasMore = pageSize !== null && [characters, npcs, locations, wishlist, rules].some((records) => records.length > pageSize);
       return {
-        subjects: current.subjects,
-        characters: active(current.characters),
-        npcs: active(current.npcs),
-        locations: active(current.locations),
-        wishlist: active(current.wishlist),
-        rules: active(current.rules),
+        subjects: needsSubjects ? current.subjects : [],
+        characters: finish(characters),
+        npcs: finish(npcs),
+        locations: finish(locations),
+        wishlist: finish(wishlist),
+        rules: finish(rules),
+        hasMore,
       };
     }
 
     const client = requireSupabase();
-    const active = <T extends { is(column: string, value: null): T }>(query: T): T => includeArchived ? query : query.is("archived_at", null);
-    const [subjectsResult, charactersResult, npcsResult, locationsResult, wishlistResult, rulesResult] = await Promise.all([
-      active(client.from("subjects").select("*").eq("chronicle_id", chronicleId)).order("display_name"),
-      active(client.from("characters").select("*").eq("chronicle_id", chronicleId)).order("character_name"),
-      active(client.from("npcs").select("*").eq("chronicle_id", chronicleId)).order("name"),
-      active(client.from("locations").select("*").eq("chronicle_id", chronicleId)).order("name"),
-      active(client.from("wishlist_entries").select("*").eq("chronicle_id", chronicleId)).order("created_at", { ascending: false }),
-      active(client.from("homebrew_rules").select("*").eq("chronicle_id", chronicleId)).order("title"),
+    const applyPage = <T extends { range(from: number, to: number): T }>(request: T): T => pageSize === null ? request : request.range(offset, offset + pageSize);
+    const applyArchive = <T extends { is(column: string, value: null): T; not(column: string, operator: string, value: null): T }>(request: T): T =>
+      options.archived === "include" ? request : options.archived === "only" ? request.not("archived_at", "is", null) : request.is("archived_at", null);
+    const loadSubjects = async () => {
+      if (!needsSubjects) return [];
+      let request = client.from("subjects").select("*").eq("chronicle_id", chronicleId).order("display_name").order("id");
+      if (options.signal) request = request.abortSignal(options.signal);
+      return unwrap(await request, "Could not load subjects.");
+    };
+    const loadCharacters = async () => {
+      if (!selected.has("characters")) return [];
+      let request = applyPage(applyArchive(client.from("characters").select("*").eq("chronicle_id", chronicleId))).order("character_name").order("id");
+      if (likeQuery) request = request.or(textContainsFilter(["character_name", "clan", "description_markdown"], options.query!));
+      if (options.signal) request = request.abortSignal(options.signal);
+      return unwrap(await request, "Could not load characters.");
+    };
+    const loadNpcs = async () => {
+      if (!selected.has("npcs")) return [];
+      let request = applyPage(applyArchive(client.from("npcs").select("*").eq("chronicle_id", chronicleId))).order("name").order("id");
+      if (likeQuery) request = request.or(textContainsFilter(["name", "alias", "faction", "relationship"], options.query!));
+      if (options.signal) request = request.abortSignal(options.signal);
+      return unwrap(await request, "Could not load NPCs.");
+    };
+    const loadLocations = async () => {
+      if (!selected.has("locations")) return [];
+      let request = applyPage(applyArchive(client.from("locations").select("*").eq("chronicle_id", chronicleId))).order("name").order("id");
+      if (likeQuery) request = request.or(textContainsFilter(["name", "district", "description_markdown"], options.query!));
+      if (options.signal) request = request.abortSignal(options.signal);
+      return unwrap(await request, "Could not load locations.");
+    };
+    const loadWishlist = async () => {
+      if (!selected.has("wishlist")) return [];
+      let request = applyPage(applyArchive(client.from("wishlist_entries").select("*").eq("chronicle_id", chronicleId))).order("created_at", { ascending: false }).order("id");
+      if (likeQuery) request = request.or(textContainsFilter(["name", "category"], options.query!));
+      if (options.signal) request = request.abortSignal(options.signal);
+      return unwrap(await request, "Could not load wishlist entries.");
+    };
+    const loadRules = async () => {
+      if (!selected.has("rules")) return [];
+      let request = applyPage(applyArchive(client.from("homebrew_rules").select("*").eq("chronicle_id", chronicleId))).order("title").order("id");
+      if (likeQuery) request = request.or(textContainsFilter(["title", "category", "rule_markdown"], options.query!));
+      if (options.signal) request = request.abortSignal(options.signal);
+      return unwrap(await request, "Could not load homebrew rules.");
+    };
+    const [subjectRows, characterRows, npcRows, locationRows, wishlistRows, ruleRows] = await Promise.all([
+      loadSubjects(), loadCharacters(), loadNpcs(), loadLocations(), loadWishlist(), loadRules(),
     ]);
-    const subjects = unwrap(subjectsResult, "Could not load subjects.").map(mapSubject);
-    const characterRows = unwrap(charactersResult, "Could not load characters.");
-    const npcRows = unwrap(npcsResult, "Could not load NPCs.");
-    const locationRows = unwrap(locationsResult, "Could not load locations.");
+    const subjects = subjectRows.map(mapSubject);
     const [npcs, locations] = await attachWorldLinks(npcRows, locationRows, chronicleId);
+    const hasMore = pageSize !== null && [characterRows, npcRows, locationRows, wishlistRows, ruleRows].some((records) => records.length > pageSize);
     return {
       subjects,
-      characters: characterRows.map((row) => mapCharacter(row, subjects)),
-      npcs,
-      locations,
-      wishlist: unwrap(wishlistResult, "Could not load wishlist entries.").map(mapWishlist),
-      rules: unwrap(rulesResult, "Could not load homebrew rules.").map(mapRule),
+      characters: finish(characterRows).map((row) => mapCharacter(row, subjects)),
+      npcs: finish(npcs),
+      locations: finish(locations),
+      wishlist: finish(wishlistRows).map(mapWishlist),
+      rules: finish(ruleRows).map(mapRule),
+      hasMore,
     };
+  },
+
+  async getRule(chronicleId: string, id: string, signal?: AbortSignal): Promise<HomebrewRuleRecord | null> {
+    if (isDemoMode) return getDemoState().rules.find((record) => record.chronicleId === chronicleId && record.id === id) ?? null;
+    let request = requireSupabase().from("homebrew_rules").select("*").eq("chronicle_id", chronicleId).eq("id", id);
+    if (signal) request = request.abortSignal(signal);
+    const row = unwrap(await request.maybeSingle(), "Could not load the rule.");
+    return row ? mapRule(row) : null;
+  },
+
+  async getCharacter(chronicleId: string, characterId: string, signal?: AbortSignal): Promise<CharacterRecord | null> {
+    if (isDemoMode) {
+      return getDemoState().characters.find((record) => record.chronicleId === chronicleId && record.id === characterId) ?? null;
+    }
+    let query = requireSupabase()
+      .from("characters")
+      .select("*")
+      .eq("chronicle_id", chronicleId)
+      .eq("id", characterId);
+    if (signal) query = query.abortSignal(signal);
+    const result = await query.maybeSingle();
+    if (result.error) throw toDataError(result.error, "Could not load the primary character.");
+    return result.data ? mapCharacter(result.data, []) : null;
+  },
+
+  async getNpc(chronicleId: string, npcId: string, signal?: AbortSignal): Promise<NpcRecord | null> {
+    if (isDemoMode) return getDemoState().npcs.find((record) => record.chronicleId === chronicleId && record.id === npcId) ?? null;
+    let query = requireSupabase().from("npcs").select("*").eq("chronicle_id", chronicleId).eq("id", npcId);
+    if (signal) query = query.abortSignal(signal);
+    const result = await query.maybeSingle();
+    if (result.error) throw toDataError(result.error, "Could not load the NPC.");
+    if (!result.data) return null;
+    return (await attachWorldLinks([result.data], [], chronicleId))[0][0] ?? null;
+  },
+
+  async getLocation(chronicleId: string, locationId: string, signal?: AbortSignal): Promise<LocationRecord | null> {
+    if (isDemoMode) return getDemoState().locations.find((record) => record.chronicleId === chronicleId && record.id === locationId) ?? null;
+    let query = requireSupabase().from("locations").select("*").eq("chronicle_id", chronicleId).eq("id", locationId);
+    if (signal) query = query.abortSignal(signal);
+    const result = await query.maybeSingle();
+    if (result.error) throw toDataError(result.error, "Could not load the location.");
+    if (!result.data) return null;
+    return (await attachWorldLinks([], [result.data], chronicleId))[1][0] ?? null;
+  },
+
+  async getNpcsByIds(chronicleId: string, npcIds: readonly string[], signal?: AbortSignal): Promise<NpcRecord[]> {
+    const ids = [...new Set(npcIds)].filter(Boolean);
+    if (!ids.length) return [];
+    if (isDemoMode) return getDemoState().npcs.filter((record) => record.chronicleId === chronicleId && ids.includes(record.id));
+    let query = requireSupabase().from("npcs").select("*").eq("chronicle_id", chronicleId).in("id", ids).order("name").order("id");
+    if (signal) query = query.abortSignal(signal);
+    return (await attachWorldLinks(unwrap(await query, "Could not load related NPCs."), [], chronicleId))[0];
+  },
+
+  async getLocationsByIds(chronicleId: string, locationIds: readonly string[], signal?: AbortSignal): Promise<LocationRecord[]> {
+    const ids = [...new Set(locationIds)].filter(Boolean);
+    if (!ids.length) return [];
+    if (isDemoMode) return getDemoState().locations.filter((record) => record.chronicleId === chronicleId && ids.includes(record.id));
+    let query = requireSupabase().from("locations").select("*").eq("chronicle_id", chronicleId).in("id", ids).order("name").order("id");
+    if (signal) query = query.abortSignal(signal);
+    return (await attachWorldLinks([], unwrap(await query, "Could not load related locations."), chronicleId))[1];
   },
 
   async createNpc(input: NpcInput): Promise<NpcRecord> {
