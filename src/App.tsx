@@ -104,6 +104,10 @@ async function completeOnboarding(
 }
 
 function Portal() {
+  const location = useLocation();
+  const oldCharacterDetail = location.pathname.startsWith("/coterie/characters/");
+  const oldCharacterDirectory = location.pathname === "/coterie" && new URLSearchParams(location.search).get("tab") === "characters";
+  if (oldCharacterDetail || oldCharacterDirectory) return <Navigate replace to={{ pathname: oldCharacterDetail ? location.pathname.replace("/coterie/characters/", "/world/characters/") : "/world", search: location.search, hash: location.hash }} />;
   return <EditorGuardProvider><PortalContent /></EditorGuardProvider>;
 }
 
@@ -167,19 +171,19 @@ function PortalContent() {
         <Route path="/chronicle" element={<ChroniclePage state={portal.state} actions={portal.sessionActions} canEdit={chronicle.permissions.canEditShared} />} />
         <Route path="/chronicle/sessions/:sessionId" element={<ChroniclePage state={portal.state} actions={portal.sessionActions} canEdit={chronicle.permissions.canEditShared} />} />
         <Route path="/quests" element={<QuestsPage state={portal.state} actions={portal.questActions} columnPages={portal.questPages} canEdit={chronicle.permissions.canEditShared} />} />
-        <Route path="/coterie" element={<CoteriePage state={portal.state} actions={portal.coterieActions} currentPlayerName={auth.profile.displayName} currentSubjectId={currentCharacterSubjectId} currentProfileId={auth.profile.id} currentRole={chronicle.role} primaryCharacterId={chronicle.membership?.primaryCharacterId ?? undefined} canEdit={chronicle.permissions.canEditShared} />} />
-        <Route path="/coterie/characters/:characterId" element={<CoteriePage state={portal.state} actions={portal.coterieActions} currentPlayerName={auth.profile.displayName} currentSubjectId={currentCharacterSubjectId} currentProfileId={auth.profile.id} currentRole={chronicle.role} primaryCharacterId={chronicle.membership?.primaryCharacterId ?? undefined} canEdit={chronicle.permissions.canEditShared} />} />
+        <Route path="/coterie" element={<CoteriePage state={portal.state} actions={portal.coterieActions} currentPlayerName={auth.profile.displayName} currentSubjectId={currentCharacterSubjectId} canEdit={chronicle.permissions.canEditShared} />} />
         <Route path="/my-space" element={<MySpacePage state={portal.state} actions={portal.mySpaceActions} currentProfileId={auth.profile.id} />} />
-        <Route path="/world" element={<WorldPage state={portal.state} actions={portal.worldActions} canEdit={chronicle.permissions.canEditShared} />} />
-        <Route path="/world/npcs/:npcId" element={<WorldPage state={portal.state} actions={portal.worldActions} canEdit={chronicle.permissions.canEditShared} />} />
-        <Route path="/world/locations/:locationId" element={<WorldPage state={portal.state} actions={portal.worldActions} canEdit={chronicle.permissions.canEditShared} />} />
+        <Route path="/world" element={<WorldPage characterActions={portal.coterieActions} currentProfileId={auth.profile.id} currentRole={chronicle.role} primaryCharacterId={chronicle.membership?.primaryCharacterId ?? undefined} state={portal.state} actions={portal.worldActions} canEdit={chronicle.permissions.canEditShared} />} />
+        <Route path="/world/npcs/:npcId" element={<WorldPage characterActions={portal.coterieActions} currentProfileId={auth.profile.id} currentRole={chronicle.role} primaryCharacterId={chronicle.membership?.primaryCharacterId ?? undefined} state={portal.state} actions={portal.worldActions} canEdit={chronicle.permissions.canEditShared} />} />
+        <Route path="/world/characters/:characterId" element={<WorldPage characterActions={portal.coterieActions} currentProfileId={auth.profile.id} currentRole={chronicle.role} primaryCharacterId={chronicle.membership?.primaryCharacterId ?? undefined} state={portal.state} actions={portal.worldActions} canEdit={chronicle.permissions.canEditShared} />} />
+        <Route path="/world/locations/:locationId" element={<WorldPage characterActions={portal.coterieActions} currentProfileId={auth.profile.id} currentRole={chronicle.role} primaryCharacterId={chronicle.membership?.primaryCharacterId ?? undefined} state={portal.state} actions={portal.worldActions} canEdit={chronicle.permissions.canEditShared} />} />
         <Route path="/admin/members" element={chronicle.permissions.canManageMembership
           ? <AdminMembershipPage memberships={portal.memberships.members} invitations={portal.memberships.invitations} characters={portal.state.characters} actions={membershipActions} loading={portal.memberships.loading} error={portal.memberships.error} currentProfileId={auth.profile.id} />
           : <div className="page"><PermissionDenied message={t("Only chronicle administrators can manage invitations and membership.")} /></div>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       </Suspense>
-      {!new URLSearchParams(location.search).has("record") && (portalPage.index > 0 || portalPage.hasMore) ? <nav className="pagination" aria-label={t("Page {page}", { page: portalPage.index + 1 })}>
+      {!(location.pathname === "/chronicle" && new URLSearchParams(location.search).get("tab") === "story") && !location.pathname.startsWith("/world/characters/") && !new URLSearchParams(location.search).has("record") && (portalPage.index > 0 || portalPage.hasMore) ? <nav className="pagination" aria-label={t("Page {page}", { page: portalPage.index + 1 })}>
         <Button variant="secondary" disabled={portalPage.index === 0} onClick={() => navigateToPage(location.pathname, location.search, portalPage.index - 1, navigate)}>{t("Previous")}</Button>
         <span>{t("Page {page}", { page: portalPage.index + 1 })}</span>
         <Button variant="secondary" disabled={!portalPage.hasMore} onClick={() => navigateToPage(location.pathname, location.search, portalPage.index + 1, navigate)}>{t("Next")}</Button>
@@ -216,14 +220,14 @@ function resourcesForRoute(pathname: string, search: string): ReadonlySet<Portal
       resources.add("sessions");
       resources.add("world");
     }
-    if (tab === "characters") {
-      resources.add("memberships");
-      resources.add("world");
-    }
     if (tab === "wishlist") resources.add("world");
   } else if (pathname.startsWith("/my-space")) {
     resources.add("notes");
     resources.add("inventory");
+  } else if (pathname.startsWith("/world/characters/")) {
+    resources.add("world");
+    resources.add("memberships");
+    resources.add("boons");
   } else if (pathname.startsWith("/world/")) {
     resources.add("world");
     resources.add("sessions");
@@ -231,6 +235,7 @@ function resourcesForRoute(pathname: string, search: string): ReadonlySet<Portal
     resources.add("boons");
   } else if (pathname.startsWith("/world")) {
     resources.add("world");
+    if (new URLSearchParams(search).get("tab") === "characters") resources.add("memberships");
   } else if (pathname.startsWith("/admin/members")) {
     resources.add("memberships");
     resources.add("world");

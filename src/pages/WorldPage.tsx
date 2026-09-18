@@ -6,8 +6,10 @@ import { SafeMarkdown } from "../utils/SafeMarkdown";
 import { Button, ConfirmDialog, Dialog, EmptyState, ErrorState, Field, InlineNotice, PageHeading, Section, Status, VisibilityBadge } from "../components/ui";
 import { localeTag, t } from "../lib/i18n";
 import { RelationshipPicker } from "../components/RelationshipPicker";
+import { CharacterDetail, CharactersDirectory, type CharacterActions, type CharacterPageProps } from "./Characters";
 
-type WorldTab = "npcs" | "locations" | "rules";
+type WorldTab = "npcs" | "characters" | "locations" | "rules";
+type WorldPageProps = Omit<CharacterPageProps, "actions"> & { actions: WorldActions; characterActions: CharacterActions };
 type WorldRecord = { kind: "npc"; record: Npc } | { kind: "location"; record: Location } | { kind: "rule"; record: HomebrewRule };
 
 export interface WorldActions {
@@ -22,21 +24,27 @@ export interface WorldActions {
   restoreRule: (rule: HomebrewRule) => Promise<void>;
 }
 
-export function WorldPage({ state, actions, canEdit = true }: { state: ChronicleState; actions: WorldActions; canEdit?: boolean }) {
-  const { npcId, locationId } = useParams();
+export function WorldPage({ state, actions, characterActions, canEdit = true, ...characterContext }: WorldPageProps) {
+  const { npcId, locationId, characterId } = useParams();
+  if (characterId) return <CharacterDetail state={state} actions={characterActions} characterId={characterId} canEdit={canEdit} {...characterContext} />;
   if (npcId) return <NpcDetail state={state} npcId={npcId} actions={actions} canEdit={canEdit} />;
   if (locationId) return <LocationDetail state={state} locationId={locationId} actions={actions} canEdit={canEdit} />;
-  return <WorldDirectory state={state} actions={actions} canEdit={canEdit} />;
+  return <WorldDirectory state={state} actions={actions} characterActions={characterActions} canEdit={canEdit} {...characterContext} />;
 }
 
-function WorldDirectory({ state, actions, canEdit }: { state: ChronicleState; actions: WorldActions; canEdit: boolean }) {
+function WorldTabs({ tab, setTab }: { tab: WorldTab; setTab: (tab: WorldTab) => void }) {
+  return <div className="subnav" aria-label={t("World sections")}>{(["npcs", "characters", "locations", "rules"] as const).map((value) => <button key={value} className={`subnav__item${tab === value ? " subnav__item--active" : ""}`} onClick={() => setTab(value)}>{({ npcs: t("NPC diary"), characters: t("Characters"), locations: t("Locations"), rules: t("Homebrew rules") })[value]}</button>)}</div>;
+}
+
+function WorldDirectory({ state, actions, characterActions, canEdit = true, ...characterContext }: WorldPageProps) {
   const [params, setParams] = useSearchParams();
   const query = params.get("q") ?? "";
   const showArchived = params.get("archived") === "1";
-  const [editor, setEditor] = useState<{ tab: WorldTab; record?: Npc | Location | HomebrewRule } | null>(null);
+  const [editor, setEditor] = useState<{ tab: Exclude<WorldTab, "characters">; record?: Npc | Location | HomebrewRule } | null>(null);
   const [archiveTarget, setArchiveTarget] = useState<WorldRecord | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const tab = (params.get("tab") as WorldTab | null) ?? "npcs";
+  const requestedTab = params.get("tab");
+  const tab: WorldTab = requestedTab === "characters" || requestedTab === "locations" || requestedTab === "rules" ? requestedTab : "npcs";
   const setTab = (next: WorldTab) => setParams(next === "npcs" ? {} : { tab: next });
   const updateFilter = (key: string, value: string | null) => {
     const next = new URLSearchParams(params);
@@ -56,13 +64,20 @@ function WorldDirectory({ state, actions, canEdit }: { state: ChronicleState; ac
   const locations = state.locations.filter((location) => Boolean(location.archivedAt) === showArchived && `${location.name} ${location.district} ${location.description}`.toLocaleLowerCase().includes(normalized));
   const rules = state.rules.filter((rule) => params.get("record") ? rule.id === params.get("record") : Boolean(rule.archivedAt) === showArchived && `${rule.title} ${rule.category} ${rule.text}`.toLocaleLowerCase().includes(normalized));
 
+  const archiveControl = <Button variant={showArchived ? "secondary" : "ghost"} onClick={() => updateFilter("archived", showArchived ? null : "1")}><Archive />{showArchived ? t("Active records") : t("Archived")}</Button>;
+  if (tab === "characters") return <div className="page"><CharactersDirectory state={state} actions={characterActions} canEdit={canEdit} {...characterContext} archived={showArchived} renderHeader={(onAdd) => <>
+    <PageHeading title={t("World")} intro={t("People, places, and rules that shape the city after dark.")} actions={canEdit ? <Button onClick={onAdd}><Plus />{t("Add character")}</Button> : undefined} />
+    <WorldTabs tab={tab} setTab={setTab} />
+    <div className="board-toolbar">{archiveControl}</div>
+  </>} /></div>;
+
   return (
     <div className="page">
       <PageHeading title={t("World")} intro={t("People, places, and rules that shape the city after dark.")} actions={canEdit ? <Button onClick={() => setEditor({ tab })}><Plus />{addLabels[tab]}</Button> : undefined} />
       {params.has("record") ? <Button variant="secondary" onClick={() => { const next = new URLSearchParams(params); next.delete("record"); setParams(next); }}>{t("Show all records")}</Button> : null}
       {error ? <InlineNotice tone="danger">{error}</InlineNotice> : null}
-      <div className="subnav" aria-label={t("World sections")}><button className={`subnav__item${tab === "npcs" ? " subnav__item--active" : ""}`} onClick={() => setTab("npcs")}>{t("NPC diary")}</button><button className={`subnav__item${tab === "locations" ? " subnav__item--active" : ""}`} onClick={() => setTab("locations")}>{t("Locations")}</button><button className={`subnav__item${tab === "rules" ? " subnav__item--active" : ""}`} onClick={() => setTab("rules")}>{t("Homebrew rules")}</button><button className={`subnav__item${showArchived ? " subnav__item--active" : ""}`} onClick={() => updateFilter("archived", showArchived ? null : "1")}>{showArchived ? t("Active records") : t("Archived")}</button></div>
-      <label className="directory-search"><Search /><input value={query} onChange={(event) => updateFilter("q", event.target.value || null)} placeholder={filterLabels[tab]} aria-label={filterLabels[tab]} /></label>
+      <WorldTabs tab={tab} setTab={setTab} />
+      <div className="board-toolbar">{archiveControl}<label className="directory-search"><Search /><input value={query} onChange={(event) => updateFilter("q", event.target.value || null)} placeholder={filterLabels[tab]} aria-label={filterLabels[tab]} /></label></div>
       {tab === "npcs" ? <div className="npc-grid">{npcs.map((npc) => <article className={`npc-card npc-card--managed${npc.archivedAt ? " archived-record" : ""}`} key={npc.id}><Link to={`/world/npcs/${npc.id}`}>{npc.image ? <img src={npc.image} alt={t("Portrait of {name}", { name: npc.name })} /> : <div className="npc-card__placeholder"><UserRound /></div>}<div className="npc-card__content"><div><Status tone={npc.status === "Missing" ? "amber" : npc.status === "Dead" ? "red" : "green"}>{npc.status}</Status><span>{npc.faction}</span></div><h2>{npc.name}</h2><p>{npc.alias}</p><small>{npc.relationship}</small><span className="npc-card__link">{t("Open dossier")} <ChevronRight /></span></div></Link>{canEdit ? <ManagedActions archived={Boolean(npc.archivedAt)} onEdit={() => setEditor({ tab: "npcs", record: npc })} onArchive={() => setArchiveTarget({ kind: "npc", record: npc })} onRestore={() => restore({ kind: "npc", record: npc })} /> : null}</article>)}{!npcs.length ? <EmptyState title={t("No NPC records")} body={t("Known people and their connections will appear here.")} /> : null}</div> : null}
       {tab === "locations" ? <div className="location-list">{locations.map((location) => <article className={location.archivedAt ? "archived-record" : ""} key={location.id}><Link to={`/world/locations/${location.id}`}><span className="location-list__mark"><Building2 /></span><span><small>{location.district}</small><strong>{location.name}</strong><p>{location.description}</p></span><Status tone={location.status === "Compromised" ? "red" : "gold"}>{location.status}</Status><ChevronRight /></Link>{canEdit ? <ManagedActions archived={Boolean(location.archivedAt)} onEdit={() => setEditor({ tab: "locations", record: location })} onArchive={() => setArchiveTarget({ kind: "location", record: location })} onRestore={() => restore({ kind: "location", record: location })} /> : null}</article>)}{!locations.length ? <EmptyState title={t("No location records")} body={t("Important places and their connections will appear here.")} /> : null}</div> : null}
       {tab === "rules" ? <div className="rules-list">{rules.map((rule) => <article className={rule.archivedAt ? "archived-record" : ""} key={rule.id}><div><ScrollText /><span><small>{rule.category}</small><h2>{rule.title}</h2></span></div><SafeMarkdown className="rule-markdown" source={rule.text} /><span><CalendarDays />{t("Last updated")} {rule.updated}{rule.version ? ` · v${rule.version}` : ""}</span><VisibilityBadge visibility={rule.visibility ?? "shared"} compact />{canEdit ? <ManagedActions archived={Boolean(rule.archivedAt)} onEdit={() => setEditor({ tab: "rules", record: rule })} onArchive={() => setArchiveTarget({ kind: "rule", record: rule })} onRestore={() => restore({ kind: "rule", record: rule })} /> : null}</article>)}{!rules.length ? <EmptyState title={t("No homebrew rules")} body={t("Rules, rationale, and revision details will appear here.")} /> : null}</div> : null}

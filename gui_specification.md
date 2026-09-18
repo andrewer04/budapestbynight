@@ -60,7 +60,6 @@ Quests
   └── Completed
 Coterie
   ├── Shared Inventory
-  ├── Characters
   ├── Boons
   └── Wishlist
 My Space
@@ -68,6 +67,7 @@ My Space
   └── Private Notes
 World
   ├── NPC Diary
+  ├── Characters (including ghouls)
   ├── Locations
   └── Homebrew Rules
 ```
@@ -172,29 +172,6 @@ Each item includes:
 - Notes
 - Optional image
 
-### Characters
-
-A public directory of player characters.
-
-Each profile includes:
-
-- Portrait
-- Character name
-- Player name
-- Clan or archetype, if desired
-- Short description
-- Background story
-- Known connections
-- Optional linked chronicle entries, quests, NPCs, and locations
-
-Character sheets are out of scope for the initial release but may later be linked from this profile.
-
-The invitation-assigned character remains the player's primary identity. A
-Player may also create or claim shared ghoul profiles linked to that primary
-character. Ghouls appear in a separate directory section; their owner,
-Storytellers, and administrators may edit them. Releasing a ghoul clears its
-player and master links without deleting or archiving its history.
-
 ### Boons
 
 A relationship ledger for favors and debts.
@@ -284,6 +261,29 @@ Each NPC profile includes:
 - Related locations, sessions, quests, and boons
 
 Display NPCs as visual cards, with filters for faction, status, and relationship.
+
+### Characters
+
+A public directory of player characters.
+
+Each profile includes:
+
+- Portrait
+- Character name
+- Player name
+- Clan or archetype, if desired
+- Short description
+- Background story
+- Known connections
+- Optional linked chronicle entries, quests, NPCs, and locations
+
+Character sheets are out of scope for the initial release but may later be linked from this profile.
+
+The invitation-assigned character remains the player's primary identity. A
+Player may also create or claim shared ghoul profiles linked to that primary
+character. Ghouls appear in a separate directory section; their owner,
+Storytellers, and administrators may edit them. Releasing a ghoul clears its
+player and master links without deleting or archiving its history.
 
 ### Locations
 
@@ -419,3 +419,9 @@ Test the prototype with the coterie using real scenarios:
 - “See what we need to handle next session.”
 
 Use the results to simplify navigation and labels before building the interface.
+
+### Navigation and archive controls
+
+- Chronicle defaults to the full-width Sessions panel; Story So Far is a separate tab at `/chronicle?tab=story`.
+- Archive views use the Quest-style toolbar button, with Active/Archived labels, outside section navigation. Private notes retain All notes and Pinned filters.
+- Characters and ghouls live under World at `/world?tab=characters`, with profiles at `/world/characters/:characterId`. Legacy Coterie character links redirect while preserving query parameters.

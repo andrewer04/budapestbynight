@@ -25,6 +25,13 @@ export function ChroniclePage({ state, actions, canEdit = true }: { state: Chron
 function SessionArchive({ state, actions, canEdit }: { state: ChronicleState; actions: SessionActions; canEdit: boolean }) {
   const [params, setParams] = useSearchParams();
   const showArchived = params.get("archived") === "1";
+  const tab = params.get("tab") === "story" ? "story" : "sessions";
+  const setTab = (value: "sessions" | "story") => {
+    const next = new URLSearchParams(params);
+    if (value === "story") next.set("tab", "story"); else next.delete("tab");
+    next.delete("page");
+    setParams(next);
+  };
   const toggleArchived = () => {
     const next = new URLSearchParams(params);
     if (showArchived) next.delete("archived"); else next.set("archived", "1");
@@ -41,45 +48,42 @@ function SessionArchive({ state, actions, canEdit }: { state: ChronicleState; ac
       <PageHeading title={t("Chronicle")} intro={t("The record we agree happened—and the questions that still keep us awake.")} actions={canEdit ? <Button onClick={() => setEditing("new")}><Plus />{t("Add session")}</Button> : undefined} />
       {error ? <InlineNotice tone="danger">{error}</InlineNotice> : null}
       <div className="subnav" aria-label={t("Chronicle sections")}>
-        <button className="subnav__item subnav__item--active">{t("Sessions")}</button>
-        <button className="subnav__item" onClick={() => document.getElementById("story-so-far")?.scrollIntoView()}>{t("Story so far")}</button>
-        <button className={`subnav__item${showArchived ? " subnav__item--active" : ""}`} onClick={toggleArchived}>{showArchived ? t("Active sessions") : t("Archived sessions")}</button>
+        <button className={`subnav__item${tab === "sessions" ? " subnav__item--active" : ""}`} onClick={() => setTab("sessions")}>{t("Sessions")}</button>
+        <button className={`subnav__item${tab === "story" ? " subnav__item--active" : ""}`} onClick={() => setTab("story")}>{t("Story so far")}</button>
       </div>
-      <div className="content-split">
-        <div className="content-main">
-          <Section title={showArchived ? t("Archived sessions") : t("Session archive")} icon={<BookMarked />}>
-            <div className="session-list">
-              {sessions.map((session) => (
-                <div className={`session-row-wrap${session.archivedAt ? " archived-record" : ""}`} key={session.id}>
-                  <Link className="session-row" to={`/chronicle/sessions/${session.id}`}>
-                    <span className="session-number">{String(session.number).padStart(2, "0")}</span>
-                    <span className="session-row__copy">
-                      <small><CalendarDays />{session.date}</small>
-                      <strong>{session.title}</strong>
-                      <span>{session.summary}</span>
-                      <span className="tag-row">{session.npcIds.map((id) => <em key={id}>{state.npcs.find((npc) => npc.id === id)?.name}</em>)}</span>
-                    </span>
-                    <ChevronRight />
-                  </Link>
-                  {canEdit ? <div className="record-actions session-row-actions">{session.archivedAt ? <button className="record-action" onClick={async () => { try { await actions.restore(session); } catch (restoreError) { setError(restoreError instanceof Error ? restoreError.message : t("The session could not be restored.")); } }}><RotateCcw />{t("Restore")}</button> : <button className="record-action" onClick={() => setEditing(session)}><Pencil />{t("Edit")}</button>}</div> : null}
-                </div>
-              ))}
-              {!sessions.length ? <EmptyState title={showArchived ? t("No archived sessions") : t("No session entries yet")} body={showArchived ? t("Archived recaps will remain available here.") : t("Add the first recap to begin the shared record.")} action={!showArchived && canEdit ? <Button onClick={() => setEditing("new")}><Plus />{t("Add session")}</Button> : undefined} /> : null}
-            </div>
-          </Section>
-        </div>
-        <aside className="content-aside" id="story-so-far">
-          <Section title={t("Story so far")} action={canEdit ? <button className="record-action" onClick={() => setEditingStory(true)}><Pencil />{t("Edit")}</button> : null}>
-            <div className="story-summary">
-              <h3>{t("A city holding its breath")}</h3>
-              <SafeMarkdown source={state.chronicle.storySummary} />
-              <h4>{t("Unresolved threads")}</h4>
-              <ul><li>{t("Who altered the Scarlet Ledger?")}</li><li>{t("Where is Miklós Varjú?")}</li><li>{t("What did the bound wight demand?")}</li></ul>
-              <small>{t("Last updated")} {state.chronicle.updatedAt ? new Date(state.chronicle.updatedAt).toLocaleDateString(localeTag) : "recently"}</small>
-            </div>
-          </Section>
-        </aside>
-      </div>
+      {tab === "sessions" ? <>
+        <div className="board-toolbar"><Button variant={showArchived ? "secondary" : "ghost"} onClick={toggleArchived}><Archive />{showArchived ? t("Active sessions") : t("Archived sessions")}</Button></div>
+        <Section title={showArchived ? t("Archived sessions") : t("Sessions")} icon={<BookMarked />}>
+          <div className="session-list">
+            {sessions.map((session) => (
+              <div className={`session-row-wrap${session.archivedAt ? " archived-record" : ""}`} key={session.id}>
+                <Link className="session-row" to={`/chronicle/sessions/${session.id}`}>
+                  <span className="session-number">{String(session.number).padStart(2, "0")}</span>
+                  <span className="session-row__copy">
+                    <small><CalendarDays />{session.date}</small>
+                    <strong>{session.title}</strong>
+                    <span>{session.summary}</span>
+                    <span className="tag-row">{session.npcIds.map((id) => <em key={id}>{state.npcs.find((npc) => npc.id === id)?.name}</em>)}</span>
+                  </span>
+                  <ChevronRight />
+                </Link>
+                {canEdit ? <div className="record-actions session-row-actions">{session.archivedAt ? <button className="record-action" onClick={async () => { try { await actions.restore(session); } catch (restoreError) { setError(restoreError instanceof Error ? restoreError.message : t("The session could not be restored.")); } }}><RotateCcw />{t("Restore")}</button> : <button className="record-action" onClick={() => setEditing(session)}><Pencil />{t("Edit")}</button>}</div> : null}
+              </div>
+            ))}
+            {!sessions.length ? <EmptyState title={showArchived ? t("No archived sessions") : t("No session entries yet")} body={showArchived ? t("Archived recaps will remain available here.") : t("Add the first recap to begin the shared record.")} action={!showArchived && canEdit ? <Button onClick={() => setEditing("new")}><Plus />{t("Add session")}</Button> : undefined} /> : null}
+          </div>
+        </Section>
+      </> : <div id="story-so-far">
+        <Section title={t("Story so far")} action={canEdit ? <button className="record-action" onClick={() => setEditingStory(true)}><Pencil />{t("Edit")}</button> : null}>
+          <div className="story-summary">
+            <h3>{t("A city holding its breath")}</h3>
+            <SafeMarkdown source={state.chronicle.storySummary} />
+            <h4>{t("Unresolved threads")}</h4>
+            <ul><li>{t("Who altered the Scarlet Ledger?")}</li><li>{t("Where is Miklós Varjú?")}</li><li>{t("What did the bound wight demand?")}</li></ul>
+            <small>{t("Last updated")} {state.chronicle.updatedAt ? new Date(state.chronicle.updatedAt).toLocaleDateString(localeTag) : "recently"}</small>
+          </div>
+        </Section>
+      </div>}
       {editing ? <SessionEditor session={editing === "new" ? undefined : editing} state={state} onClose={() => setEditing(null)} onSave={async (session) => { await actions.save(session); setEditing(null); }} /> : null}
       {editingStory ? <StoryEditor chronicle={state.chronicle} onClose={() => setEditingStory(false)} onSave={async (chronicle) => { await actions.saveChronicle(chronicle); setEditingStory(false); }} /> : null}
     </div>

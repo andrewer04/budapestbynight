@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { createMemoryRouter, RouterProvider, MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { seedData } from "./data";
 import { App } from "./App";
@@ -148,4 +148,25 @@ it("keeps an open draft mounted after a background refresh error", async () => {
   view.rerender(<MemoryRouter initialEntries={["/quests"]}><App /></MemoryRouter>);
   expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("Unsubmitted draft");
   expect(screen.getByText("Refresh failed")).toBeInTheDocument();
+});
+
+it.each([
+  ["/coterie?tab=characters&archived=1&page=2", "/world", "?tab=characters&archived=1&page=2"],
+  [`/coterie/characters/${seedData.characters[0]!.id}?archived=1`, `/world/characters/${seedData.characters[0]!.id}`, "?archived=1"],
+])("redirects legacy character URL %s with query state and history replacement", async (oldUrl, pathname, search) => {
+  mocks.portal = portalState();
+  const router = createMemoryRouter([{ path: "*", element: <App /> }], { initialEntries: [oldUrl] });
+  render(<RouterProvider router={router} />);
+  await screen.findByRole("heading", { level: 1, name: pathname === "/world" ? "World" : seedData.characters[0]!.characterName });
+  expect(router.state.location.pathname).toBe(pathname);
+  expect(router.state.location.search).toBe(search);
+  expect(router.state.historyAction).toBe("REPLACE");
+});
+
+it("opens the story tab directly without session pagination", async () => {
+  mocks.portal = { ...portalState(), page: { index: 2, hasMore: true } };
+  render(<MemoryRouter initialEntries={["/chronicle?tab=story&page=3"]}><App /></MemoryRouter>);
+  expect(await screen.findByRole("heading", { name: "Story so far" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Next" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Sessions" })).not.toBeInTheDocument();
 });

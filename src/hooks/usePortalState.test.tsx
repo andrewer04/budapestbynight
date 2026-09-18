@@ -187,6 +187,32 @@ describe("usePortalState demo integration", () => {
 describe("paginated detail isolation", () => {
   beforeEach(() => { resetDemoState(); queryClient.clear(); });
 
+  it("loads an archived character and its connected records directly from World", async () => {
+    const source = getDemoState();
+    const character = { ...source.characters[0]!, archivedAt: "2026-09-01T00:00:00Z" };
+    updateDemoState("world", (state) => ({ ...state, characters: [character] }));
+    const rendered = renderHook(() => usePortalState(new Set(["world", "memberships", "boons"]), `/world/characters/${character.id}`), { wrapper: Providers });
+    await waitFor(() => {
+      expect(rendered.result.current.loading).toBe(false);
+      expect(rendered.result.current.state.characters.find((record) => record.id === character.id)?.archivedAt).toBe(character.archivedAt);
+    });
+    for (const id of character.npcIds) expect(rendered.result.current.state.npcs.some((record) => record.id === id)).toBe(true);
+    for (const id of character.locationIds) expect(rendered.result.current.state.locations.some((record) => record.id === id)).toBe(true);
+    for (const id of character.sessionIds) expect(rendered.result.current.state.sessions.some((record) => record.id === id)).toBe(true);
+    for (const id of character.questIds) expect(rendered.result.current.state.quests.some((record) => record.id === id)).toBe(true);
+  });
+
+  it("selects the paginated character collection under World and applies archive filtering", async () => {
+    const source = getDemoState().characters[0]!;
+    const characters = Array.from({ length: 30 }, (_, index) => ({ ...source, id: `world-character-${index}`, archivedAt: "2026-09-01T00:00:00Z" }));
+    updateDemoState("world", (state) => ({ ...state, characters }));
+    const rendered = renderHook(() => usePortalState(new Set(["world"]), "/world", "tab=characters&archived=1&page=2"), { wrapper: Providers });
+    await waitFor(() => expect(rendered.result.current.state.characters).toHaveLength(5));
+    expect(rendered.result.current.state.characters.every((record) => record.archivedAt)).toBe(true);
+    expect(rendered.result.current.page.index).toBe(1);
+    expect(rendered.result.current.state.npcs).toHaveLength(0);
+  });
+
   it("retains an off-page session when the list resolves later and refreshes", async () => {
     const detail = getDemoState().sessions[0]!;
     let finish!: (value: { items: typeof detail[]; hasMore: boolean }) => void;

@@ -78,9 +78,10 @@ export function MySpacePage({ state, actions, currentProfileId }: { state: Chron
         <div className="notes-layout">
           <aside className="notes-sidebar">
             <label className="inline-search"><Search /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("Search only my notes")} aria-label={t("Search private notes")} />{searching ? <span className="searching-label">{t("Searching…")}</span> : null}</label>
-            <nav aria-label={t("Note filters")}><button className={filter === "all" ? "active" : ""} onClick={() => setFilter("all")}><FileText />{t("All notes")} <b>{ownedNotes.filter((note) => !note.archived && !note.archivedAt).length}</b></button><button className={filter === "pinned" ? "active" : ""} onClick={() => setFilter("pinned")}><Pin />{t("Pinned")} <b>{ownedNotes.filter((note) => note.pinned && !note.archived && !note.archivedAt).length}</b></button><button className={filter === "archived" ? "active" : ""} onClick={() => setFilter("archived")}><Archive />{t("Archived")} <b>{ownedNotes.filter((note) => note.archived || note.archivedAt).length}</b></button></nav>
+            <nav aria-label={t("Note filters")}><button className={filter === "all" ? "active" : ""} onClick={() => setFilter("all")}><FileText />{t("All notes")} <b>{ownedNotes.filter((note) => !note.archived && !note.archivedAt).length}</b></button><button className={filter === "pinned" ? "active" : ""} onClick={() => setFilter("pinned")}><Pin />{t("Pinned")} <b>{ownedNotes.filter((note) => note.pinned && !note.archived && !note.archivedAt).length}</b></button></nav>
           </aside>
           <section className="notes-list" aria-label={t("Private notes")}>
+            <div className="board-toolbar"><Button variant={filter === "archived" ? "secondary" : "ghost"} onClick={() => setFilter(filter === "archived" ? "all" : "archived")}><Archive />{filter === "archived" ? t("Active notes") : t("Archived notes")}</Button></div>
             {visibleNotes.map((note) => (
               <article className={`note-card${note.archived || note.archivedAt ? " archived-record" : ""}`} key={note.id}>
                 <button className="note-card__main" onClick={() => openNote(note.id)}>

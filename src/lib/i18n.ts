@@ -21,6 +21,8 @@ export const locale = readLocale({
 export const localeTag = locale === "hu" ? "hu-HU" : "en-US";
 
 const hu = {
+  "Active notes": "Aktív jegyzetek",
+  "Archived notes": "Archivált jegyzetek",
   "Archive this rule?": "Archiválod ezt a szabályt?",
   "{name} will keep their profile and history, but will become unassigned and claimable by another player.": "{name} profilja és előzményei megmaradnak, de gazdátlanná válik, és egy másik játékos magához veheti.",
 

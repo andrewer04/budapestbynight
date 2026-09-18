@@ -212,11 +212,10 @@ export function usePortalState(resources?: ReadonlySet<PortalResource>, pathname
     if (!resources) return undefined;
     if (pathname === "/") return ["wishlist", "npcs", "locations"];
     if (pathname.startsWith("/chronicle")) return ["npcs", "locations"];
-    if (pathname.startsWith("/coterie/characters/")) return ["subjects", "characters"];
+    if (pathname.startsWith("/world/characters/")) return ["subjects", "characters"];
     if (pathname.startsWith("/coterie")) {
       const tab = routeParams.get("tab") ?? "inventory";
       if (tab === "boons") return ["subjects"];
-      if (tab === "characters") return ["subjects", "characters"];
       if (tab === "wishlist") return ["wishlist"];
       return [];
     }
@@ -224,7 +223,7 @@ export function usePortalState(resources?: ReadonlySet<PortalResource>, pathname
     if (pathname.startsWith("/world/locations/")) return ["npcs"];
     if (pathname.startsWith("/world")) {
       const tab = routeParams.get("tab") ?? "npcs";
-      return tab === "locations" ? ["locations"] : tab === "rules" ? ["rules"] : ["npcs"];
+      return tab === "characters" ? ["subjects", "characters"] : tab === "locations" ? ["locations"] : tab === "rules" ? ["rules"] : ["npcs"];
     }
     if (pathname.startsWith("/admin/members")) return ["subjects", "characters"];
     return undefined;
@@ -236,7 +235,7 @@ export function usePortalState(resources?: ReadonlySet<PortalResource>, pathname
   const sharedSearch = useSharedSearch();
   const privateSearch = usePrivateSearch();
   const sessionDetailId = pathname.match(/^\/chronicle\/sessions\/([^/]+)$/)?.[1];
-  const characterDetailId = pathname.match(/^\/coterie\/characters\/([^/]+)$/)?.[1];
+  const characterDetailId = pathname.match(/^\/world\/characters\/([^/]+)$/)?.[1];
   const npcDetailId = pathname.match(/^\/world\/npcs\/([^/]+)$/)?.[1];
   const locationDetailId = pathname.match(/^\/world\/locations\/([^/]+)$/)?.[1];
   const chronicleId = chronicle.activeChronicle?.id;
@@ -269,22 +268,26 @@ export function usePortalState(resources?: ReadonlySet<PortalResource>, pathname
     { enabled: Boolean(locationDetailId && chronicleId), resourceKey: "location-detail", parameters: { id: locationDetailId } },
   );
   const relatedNpcIds = useMemo(() => [...new Set([
+    ...(characterDetail.data?.npcIds ?? []),
     ...(sessionDetail.data?.npcIds ?? []),
     ...(locationDetail.data?.npcIds ?? []),
-  ])], [locationDetail.data, sessionDetail.data]);
+  ])], [characterDetail.data, locationDetail.data, sessionDetail.data]);
   const relatedLocationIds = useMemo(() => [...new Set([
+    ...(characterDetail.data?.locationIds ?? []),
     ...(sessionDetail.data?.locationIds ?? []),
     ...(npcDetail.data?.locationIds ?? []),
-  ])], [npcDetail.data, sessionDetail.data]);
+  ])], [characterDetail.data, npcDetail.data, sessionDetail.data]);
   const relatedQuestIds = useMemo(() => [...new Set([
+    ...(characterDetail.data?.questIds ?? []),
     ...(sessionDetail.data?.questIds ?? []),
     ...(npcDetail.data?.questIds ?? []),
     ...(locationDetail.data?.questIds ?? []),
-  ])], [locationDetail.data, npcDetail.data, sessionDetail.data]);
+  ])], [characterDetail.data, locationDetail.data, npcDetail.data, sessionDetail.data]);
   const relatedSessionIds = useMemo(() => [...new Set([
+    ...(characterDetail.data?.sessionIds ?? []),
     ...(npcDetail.data?.sessionIds ?? []),
     ...(locationDetail.data?.sessionIds ?? []),
-  ])], [locationDetail.data, npcDetail.data]);
+  ])], [characterDetail.data, locationDetail.data, npcDetail.data]);
   const relatedNpcs = useAsyncResource<NpcRecord[]>(
     (signal) => chronicleId ? worldService.getNpcsByIds(chronicleId, relatedNpcIds, signal) : Promise.resolve([]),
     [],
