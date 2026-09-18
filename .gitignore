@@ -8,6 +8,8 @@ history/
 vite.config.js
 vite.config.d.ts
 .env
+.todo.txt
+.plan.md
 .env.*
 !.env.example
 .supabase/
